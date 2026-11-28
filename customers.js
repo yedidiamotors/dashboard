@@ -471,6 +471,12 @@
       (lc.can_delete_perm ? '<button class="btn-ghost small danger" type="button" id="card-delete"' + (lc.can_delete ? '' : ' data-blocked="1" title="' + E(lc.delete_message_he || '') + '"') + '>מחיקת לקוח</button>' : '') +
       '</div>';
 
+    var credit = 0;
+    if (state.pay) Object.keys(state.pay).some(function (k) { var c2 = state.pay[k].customer_credit; if (c2) { credit = Number(c2.total) || 0; return true; } return false; });
+    if (credit > 0) {
+      h += '<div class="credit-banner"><b>יתרת זכות ללקוח: ' + E(YM.nis(credit)) + '</b>' +
+        '<span class="s">מתשלומים על רכב שהוסר מהעסקה. היתרה נשארת עד שייבחר רכב חדש, ואז זוקפים אותה אליו בסקשן הכספים של הרכב.</span></div>';
+    }
     h += '<div id="idchk-sect">' + idChecksHtml(res.id_checks || []) + '</div>';
 
     var orders = state.orders && state.orders.orders;
@@ -2259,6 +2265,16 @@
         payTile('יתרה על הרכב', s.balance, s.balance != null && Number(s.balance) <= 0 ? 'ok strong' : 'warn strong') +
       '</div>';
     if (!s.priced) h += '<div class="terms-note">לרכב עוד אין מחיר מכירה — היתרה תחושב אחרי שיוזנו התנאים.</div>';
+    var cr = p.customer_credit || {};
+    if (Number(cr.total) > 0 && d.deal_status !== 'cancelled') {
+      h += '<div class="pay-credit"><div><b>ללקוח יתרת זכות של ' + E(YM.nis(cr.total)) + '</b>' +
+        '<span class="s">מתשלומים על ' + E((cr.payments || []).map(function (x) { return x.from_title; }).filter(function (x, i, a2) { return a2.indexOf(x) === i; }).join(', ')) + ' שהוסר מהעסקה</span></div>' +
+        (p.can_apply_credit ? '<button class="btn-icon primary pay-credit-apply" type="button">זקיפת היתרה לרכב הזה</button>' : '') + '</div>';
+    }
+    if (d.deal_status === 'cancelled' && Number(s.approved) > 0) {
+      h += '<div class="pay-credit"><div><b>יתרת זכות ללקוח: ' + E(YM.nis(s.approved)) + '</b>' +
+        '<span class="s">הרכב הוסר מהעסקה. התשלומים נשארים לזכות הלקוח עד שייבחר רכב חדש, ואז אפשר לזקוף אותם אליו.</span></div></div>';
+    }
 
     if (!list.length) {
       h += '<div class="empty small">עוד לא נרשם תשלום על הרכב הזה.</div>';
@@ -2275,6 +2291,7 @@
               ' <span class="pay-st st-' + E(x.status) + '">' + E(x.status_he) + '</span></div>' +
             '<div class="s">' + E(x.payer_type_he || '') + (x.payer_name ? ': ' + E(x.payer_name) : '') +
               (x.reference ? ' · אסמכתא ' + E(x.reference) : '') + (x.note ? ' · ' + E(x.note) : '') + '</div>' +
+            (x.moved_from_title ? '<div class="s">נזקף מיתרת זכות — שולם במקור על ' + E(x.moved_from_title) + (x.moved_by_name ? ' · העביר ' + E(x.moved_by_name) + ' · ' + fmtDT(x.moved_at) : '') + '</div>' : '') +
             '<div class="s">נרשם ע"י ' + E(x.recorded_by_name || '') + ' · ' + fmtDT(x.recorded_at) + ' · ' + who + '</div>' +
             (flags.length ? '<div class="pay-flags">' + flags.map(function (f) { return '<span>' + E(f.he) + '</span>'; }).join('') + '</div>' : '') +
           '</div>' +
@@ -2309,6 +2326,13 @@
     if (!box) return;
     var add = box.querySelector('.pay-add');
     if (add) add.addEventListener('click', function () { startPayment(dealId); });
+    var crBtn = box.querySelector('.pay-credit-apply');
+    if (crBtn) crBtn.addEventListener('click', async function () {
+      var cr = ((state.pay && state.pay[dealId]) || {}).customer_credit || {};
+      if (!await uiConfirm('לזקוף את יתרת הזכות של הלקוח (' + YM.nis(cr.total) + ') לרכב הזה? הסכום ירד מהיתרה של הרכב.', 'זקיפת היתרה')) return;
+      crBtn.disabled = true;
+      payCall({ action: 'apply_credit', deal_id: dealId });
+    });
     var invUp = box.querySelector('.pay-inv-up');
     if (invUp) invUp.addEventListener('click', function () {
       pickFile({ scope: 'deal', target_id: dealId, document_id: null, doc_type: 'final_invoice' });
@@ -2455,7 +2479,7 @@
     if (d.deal_status === 'cancelled' && r.decision && r.decision !== 'rejected') {
       return '<div class="rm-note">הרכב הוסר מהעסקה' + (r.removed_vehicle ? ' (' + E(r.removed_vehicle) + ')' : '') + ' · ' + E(r.reason_he || '') + (r.reason ? ': ' + E(r.reason) : '') +
         (r.decided_by_name ? ' · ' + E(r.decided_by_name) + ' · ' + fmtDT(r.decided_at) : '') +
-        (Number(r.removed_paid_amount) ? '<span class="warn-txt"> · נרשמו עליו תשלומים מאושרים בסך ' + E(YM.nis(r.removed_paid_amount)) + ' — להחזיר ללקוח או לזקוף לרכב אחר</span>' : '') + '</div>';
+        (Number(r.removed_paid_amount) ? '<span class="warn-txt"> · נרשמו עליו תשלומים מאושרים בסך ' + E(YM.nis(r.removed_paid_amount)) + ' — נשארו כיתרת זכות ללקוח</span>' : '') + '</div>';
     }
     if (!r.pending) {
       return r.decision === 'rejected' && d.deal_status !== 'cancelled'
@@ -2488,7 +2512,7 @@
     if (ok) ok.addEventListener('click', async function () {
       var s = ((state.pay && state.pay[dealId]) || {}).summary || {};
       if (!await uiConfirm('לאשר את הסרת הרכב מהעסקה?' +
-        (Number(s.approved) ? '\nעל הרכב נרשמו תשלומים מאושרים בסך ' + YM.nis(s.approved) + ' — הם יישארו רשומים ויהיה צריך להחזיר אותם ללקוח או לזקוף לרכב אחר.' : '') +
+        (Number(s.approved) ? '\nעל הרכב נרשמו תשלומים מאושרים בסך ' + YM.nis(s.approved) + ' — הם יישארו כיתרת זכות ללקוח עד שייבחר רכב חדש.' : '') +
         (Number(s.pending) ? '\nתשלומים שממתינים לאישור (' + YM.nis(s.pending) + ') יבוטלו.' : ''), 'אישור ההסרה', true)) return;
       removalCall({ action: 'decide', deal_id: dealId, decision: 'approve' });
     });
@@ -2511,7 +2535,7 @@
       '<h2>הסרת הרכב מהעסקה</h2><div class="sub">' + E(p.title || '') + '</div>' +
       (paid ? '<div class="banner">על הרכב רשומים תשלומים: ' + E(YM.nis(Number(s.approved) || 0)) + ' מאושרים' +
           (Number(s.pending) ? ' ו-' + E(YM.nis(s.pending)) + ' ממתינים לאישור' : '') + '. ' +
-          (r.can_approve ? 'ההסרה תבטל את הממתינים; המאושרים יישארו רשומים ויהיה צריך להחזיר אותם ללקוח או לזקוף לרכב אחר.'
+          (r.can_approve ? 'ההסרה תבטל את הממתינים; המאושרים יישארו כיתרת זכות ללקוח עד שייבחר רכב חדש, ואז אפשר לזקוף אותם אליו.'
                          : 'ההסרה תישלח לאישור מנהל, והרכב יישאר בעסקה עד שיאשר.') + '</div>'
             : '<div class="hint">על הרכב לא רשום תשלום — הוא יוסר מיד ויחזור למלאי.</div>') +
       '<div class="field"><label for="rm-code">סיבת ההסרה</label><select id="rm-code"><option value="">בחירת סיבה…</option>' +

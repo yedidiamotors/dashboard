@@ -681,3 +681,13 @@
 .rm-note { font-size: 13.5px; color: var(--text-dim); margin-top: 4px; }
 .deal-acts .deal-remove { margin-inline-start: auto; }
 .pay-dialog .banner { margin: 0; }
+
+/* ---------- יתרת זכות ללקוח (רכב שהוסר אחרי ששולם עליו) ---------- */
+.credit-banner, .pay-credit {
+  border: 1px solid rgba(127,192,138,.45); background: rgba(127,192,138,.07); border-radius: 8px; padding: 11px 14px;
+  font-size: 14.5px; color: var(--text-body);
+}
+.credit-banner { margin-bottom: 18px; }
+.credit-banner b, .pay-credit b { font-weight: 500; color: var(--ok); display: block; }
+.credit-banner .s, .pay-credit .s { display: block; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.pay-credit { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
