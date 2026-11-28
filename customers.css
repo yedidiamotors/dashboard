@@ -626,3 +626,58 @@
   .veh-tab-all { margin-inline-start: 0; }
   .dsec .terms-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- תשלומי לקוח: סיכום, רשימה, רישום (28/11) ---------- */
+#notice:not(:empty) { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1100; width: min(680px, calc(100% - 24px)); }
+#notice .banner { box-shadow: 0 8px 28px rgba(0,0,0,.5); background-color: var(--surface-card); }
+.dsec-money .dsec-body > .pay { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 16px; }
+.pay { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pay-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.pay-tile { border: 1px solid var(--border); border-radius: 8px; background: var(--surface-thead); padding: 10px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pay-tile .k { font-size: 12.5px; color: var(--text-dim); }
+.pay-tile .v { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; direction: ltr; text-align: right; }
+.pay-tile.ok .v { color: var(--ok); }
+.pay-tile.warn .v { color: var(--warn); }
+.pay-tile.strong { border-color: var(--border-chip); }
+.pay-tile.strong .v { font-size: 21px; font-weight: 600; }
+.pay-list { display: flex; flex-direction: column; }
+.pay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border-soft); }
+.pay-row:last-child { border-bottom: 0; }
+.pay-row .t { font-size: 14.5px; color: var(--text-body); }
+.pay-row .s { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; unicode-bidi: plaintext; text-align: start; }
+.pay-amt { font-size: 16px; font-weight: 600; color: var(--text); direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.pay-st { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border-chip); color: var(--text-mid); margin-inline-start: 6px; white-space: nowrap; }
+.pay-st.st-approved { border-color: rgba(127,192,138,.45); color: var(--ok); }
+.pay-st.st-pending { border-color: rgba(226,180,87,.5); color: var(--warn); }
+.pay-st.st-rejected, .pay-st.st-cancelled { color: var(--text-faint); }
+.pay-row.st-rejected .pay-amt, .pay-row.st-cancelled .pay-amt { text-decoration: line-through; color: var(--text-faint); }
+.pay-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pay-flags span { font-size: 12px; color: var(--warn); border: 1px solid rgba(226,180,87,.45); background: rgba(226,180,87,.06); border-radius: 4px; padding: 2px 8px; }
+.pay-ctl { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pay-ctl .btn-icon { text-decoration: none; }
+.pay-inv { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px dashed var(--border-soft); padding-top: 12px; }
+.pay-inv .k { font-size: 13px; color: var(--text-mid); }
+.pay-inv .s { font-size: 13px; color: var(--text-dim); }
+.pay-inv .doc { text-decoration: none; }
+.pay-dialog .modal-box { max-width: 620px; }
+.pay-dialog h2 { margin-bottom: 4px; }
+.pay-dialog .pay-scan a { text-decoration: underline; }
+@media (max-width: 760px) {
+  .pay-row { grid-template-columns: minmax(0, 1fr); }
+  .pay-ctl { justify-content: flex-start; }
+  .pay-tiles { grid-template-columns: 1fr 1fr; }
+  .modal.ui-dialog.pay-dialog { align-items: flex-start; overflow-y: auto; }
+  .modal.ui-dialog.pay-dialog .modal-box { max-width: 620px !important; }
+}
+
+/* ---------- הסרת רכב מעסקה ---------- */
+.rm-req {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 6px;
+  border: 1px solid rgba(226,180,87,.5); background: rgba(226,180,87,.07); border-radius: 8px; padding: 10px 12px; font-size: 14px; color: var(--text-body);
+}
+.rm-req b { font-weight: 500; color: var(--warn); display: block; }
+.rm-req .s { display: block; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.rm-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rm-note { font-size: 13.5px; color: var(--text-dim); margin-top: 4px; }
+.deal-acts .deal-remove { margin-inline-start: auto; }
+.pay-dialog .banner { margin: 0; }
