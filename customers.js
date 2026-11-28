@@ -428,9 +428,11 @@
     try {
       var both = await Promise.all([
         YM.api('/customers/card', { token: session.token, id: id }),
-        YM.api('/orders/action', { token: session.token, action: 'customer', customer_id: id }).catch(function () { return null; })
+        YM.api('/orders/action', { token: session.token, action: 'customer', customer_id: id }).catch(function () { return null; }),
+        YM.api('/payments/action', { token: session.token, action: 'list', customer_id: id }).catch(function () { return null; })
       ]);
       res = both[0]; ord = both[1];
+      setPayments(both[2]);
     }
     catch (err) { document.getElementById('card-body').innerHTML = '<div class="empty">' + E(err.message) + '</div>'; return; }
     if (res.ok !== true) { document.getElementById('card-body').innerHTML = '<div class="empty">' + E(res.message_he || 'לא ניתן להציג את הלקוח.') + '</div>'; return; }
@@ -535,7 +537,7 @@
       (v.sale_price != null ? ' · מחיר ' + YM.nis(v.sale_price) : '') + '</small>' : 'ללא רכב משויך<small>אפשר לשייך רכב בעריכת העסקה</small>';
     var closed = d.deal_status === 'completed' || d.deal_status === 'cancelled';
     var mine = viewer && (viewer.role !== 'sales' || viewer.id === d.created_by_staff_id);
-    var docs = d.documents || [];
+    var docs = (d.documents || []).filter(function (x) { return x.doc_type !== 'payment_proof' && x.doc_type !== 'final_invoice'; });
     var sec = function (cls, n, title, body) {
       return '<section class="dsec ' + cls + '"><h4 class="dsec-h"><span class="dnum">' + n + '</span>' + title + '</h4><div class="dsec-body">' + body + '</div></section>';
     };
@@ -544,12 +546,12 @@
       '<div class="line">נפתחה ' + fmtDate(d.created_at) + (d.created_by_name ? ' · ' + E(d.created_by_name) : '') +
         (d.financing_required ? ' · במימון' + (d.financing_on_private_name ? ' (על שם פרטי)' : '') : '') +
         (d.customer_docs && d.customer_docs.total ? ' · מסמכי לקוח ' + d.customer_docs.done + '/' + d.customer_docs.total : '') + '</div>' +
-      ownerHtml(d) + '</div>';
+      ownerHtml(d) + removalHtml(d) + '</div>';
 
     h += '<div class="deal-secs">';
 
     // 1. כספים — מחיר ותנאים, והאביזרים של הרכב הזה
-    h += sec('dsec-money', 1, 'כספים ותשלומים', termsHtml(d, mine, closed) + cartHtml(d));
+    h += sec('dsec-money', 1, 'כספים ותשלומים', termsHtml(d, mine, closed) + cartHtml(d) + paymentsHtml(d));
 
     // 2. רישוי ומסירה — על שם מי נרשם, ומה חסר כדי להוציא רישיון
     h += sec('dsec-lic', 2, 'רישוי ומסירה', regLineHtml(d, mine, closed) +
@@ -587,7 +589,10 @@
         '<select class="small deal-status-sel" aria-label="שינוי סטטוס">' + DEAL_STATUSES.map(function (s) {
           return '<option value="' + s[0] + '"' + (s[0] === d.deal_status ? ' selected' : '') + '>' + s[1] + '</option>';
         }).join('') + '</select>' +
-        (!v ? '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>' : '') + '</div>';
+        (!v ? '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>' : '') +
+        (removalState(d).can_request && !removalState(d).pending
+          ? '<button class="btn-icon danger deal-remove" type="button"' + (removalState(d).license_started ? ' data-blocked="1"' : '') + '>הסרת הרכב מהעסקה</button>' : '') +
+        '</div>';
     }
     return h + '</div>';
   }
@@ -666,9 +671,16 @@
       '<div class="order-sum">' +
       sumCell('רכבים', t.vehicles) + sumCell('אביזרים ושירותים', t.extras) + sumCell('סה״כ כולל מע״מ', t.grand, true) +
       (t.trade_in ? sumCell('זיכוי טרייד-אין', -t.trade_in) : '') +
-      (t.down_payment ? sumCell('מקדמה', -t.down_payment) : '') +
-      (t.financing ? sumCell('מימון', -t.financing) : '') +
-      sumCell('יתרה לתשלום', t.balance, true) + '</div>' + '</div>';
+      (function () {
+        var ps = orderPaySum(o);
+        if (!ps) {
+          return (t.down_payment ? sumCell('מקדמה', -t.down_payment) : '') +
+            (t.financing ? sumCell('מימון', -t.financing) : '') + sumCell('יתרה לתשלום', t.balance, true);
+        }
+        return sumCell('שולם ואושר', ps.approved ? -ps.approved : 0) +
+          (ps.pending ? sumCell('ממתין לאישור', ps.pending) : '') +
+          sumCell('יתרה לתשלום', ps.balance, true);
+      })() + '</div>' + '</div>';
 
     // רכב לכל לשונית כשיש יותר מרכב אחד בהזמנה
     var ids = (o.deals || []).map(function (x) { return x.deal_id; }).filter(function (id) { return byId[id]; });
@@ -1077,7 +1089,7 @@
       t.down_payment ? ['מקדמה', YM.nis(t.down_payment)] : null,
       t.trade_in_credit ? ['זיכוי טרייד-אין', YM.nis(t.trade_in_credit)] : null,
       t.financing_amount ? ['מימון', YM.nis(t.financing_amount)] : null,
-      ['יתרה לתשלום', YM.nis(b.balance)],
+      state.pay && state.pay[d.id] ? null : ['יתרה לתשלום', YM.nis(b.balance)],
       ['מועד מסירה משוער', t.expected_delivery_date ? fmtDate(t.expected_delivery_date) : '—']
     ].filter(Boolean) : [];
 
@@ -1357,6 +1369,12 @@
       var sel = el.querySelector('.deal-status-sel');
       if (sel) sel.addEventListener('change', async function () {
         var st = sel.value;
+        if (st === 'cancelled' && state.pay && state.pay[id]) {
+          // ביטול = הסרת הרכב מהעסקה: עם סיבה, ועם אישור מנהל כשכבר נרשם תשלום
+          sel.value = dl.deal_status;
+          if (removalState(dl).license_started) { notice('הרישוי של הרכב כבר התחיל — אי אפשר להסיר אותו מהעסקה.', 'err'); return; }
+          removalDialog(id); return;
+        }
         if ((st === 'cancelled' || st === 'completed') && !await uiConfirm(st === 'cancelled' ? 'לבטל את העסקה? הרכב ישוחרר חזרה למלאי.' : 'לסמן את העסקה כהושלמה? הרכב יסומן כנמסר.')) { openCard(state.cardId); return; }
         sel.disabled = true;
         var r = await YM.api('/deals/status', { token: session.token, deal_id: id, status: st });
@@ -1465,6 +1483,9 @@
         notice(r.message_he || (r.ok ? 'ההסכם בוטל.' : 'הפעולה נכשלה.'), r.ok ? 'ok' : 'err');
         if (r.ok) openCard(state.cardId);
       });
+
+      bindPayments(el, id);
+      bindRemoval(el, id);
 
       var ofo = el.querySelector('.of-open');
       if (ofo) ofo.addEventListener('click', function () { openOrderForm(id); });
@@ -2185,6 +2206,332 @@
         var res = await portalAction({ action: 'hide_update', update_id: b.getAttribute('data-upd'), hidden: !hidden }, b);
         if (res.ok) loadPortal(portal.customerId);
       });
+    });
+  }
+
+  /* ---------- תשלומי לקוח: רישום, אסמכתא, אישור ----------
+     כל הכללים בשרת (deal_payments_admin): אסמכתא חובה, מי שרשם לא מאשר לעצמו (חוץ מהנהלת חשבונות),
+     והיתרה = חיוב − טרייד-אין − תשלומים מאושרים. */
+  var PAY_METHODS = [['bank_transfer', 'העברה בנקאית'], ['check', 'צ׳ק'], ['cash', 'מזומן'], ['credit_card', 'כרטיס אשראי'], ['financing', 'מימון'], ['other', 'אחר']];
+  var PAY_PAYERS = [['customer', 'הלקוח'], ['financing_company', 'חברת מימון על שם הלקוח'], ['other', 'משלם אחר']];
+
+  function setPayments(r) {
+    state.pay = null;
+    if (!r || r.ok !== true) return;
+    state.pay = {};
+    (r.deals || []).forEach(function (x) { state.pay[x.deal_id] = x; });
+  }
+
+  function orderPaySum(o) {
+    if (!state.pay) return null;
+    var out = { approved: 0, pending: 0, balance: 0 }, n = 0, priced = true;
+    (o.deals || []).forEach(function (x) {
+      var p = state.pay[x.deal_id];
+      if (!p || p.deal_status === 'cancelled') return;
+      var s = p.summary || {};
+      n++;
+      out.approved += Number(s.approved) || 0;
+      out.pending += Number(s.pending) || 0;
+      if (s.balance == null) priced = false; else out.balance += Number(s.balance);
+    });
+    if (!n) return null;
+    if (!priced) out.balance = null;
+    return out;
+  }
+
+  function payTile(k, v, cls) {
+    return '<div class="pay-tile' + (cls ? ' ' + cls : '') + '"><span class="k">' + E(k) + '</span><span class="v">' + E(v == null ? '—' : YM.nis(v)) + '</span></div>';
+  }
+
+  function paymentsHtml(d) {
+    var p = state.pay && state.pay[d.id];
+    if (!p) return '';
+    var s = p.summary || {}, list = p.payments || [], inv = p.final_invoices || [];
+    var live = list.filter(function (x) { return x.status === 'pending' || x.status === 'approved'; });
+    var h = '<div class="pay" data-deal="' + E(d.id) + '">' +
+      '<div class="cl-head"><span>מה הלקוח שילם' + (s.payment_completed_at ? ' · התשלום הושלם ' + fmtDate(s.payment_completed_at) : '') + '</span>' +
+        (p.can_record ? '<button class="btn-icon primary pay-add" type="button">+ רישום תשלום</button>' : '') + '</div>' +
+      '<div class="pay-tiles">' +
+        payTile('לחיוב על הרכב', s.charge) +
+        (Number(s.trade_in_credit) ? payTile('זיכוי טרייד-אין', s.trade_in_credit) : '') +
+        payTile('שולם ואושר', s.approved, 'ok') +
+        (Number(s.pending) ? payTile('ממתין לאישור', s.pending, 'warn') : '') +
+        payTile('יתרה על הרכב', s.balance, s.balance != null && Number(s.balance) <= 0 ? 'ok strong' : 'warn strong') +
+      '</div>';
+    if (!s.priced) h += '<div class="terms-note">לרכב עוד אין מחיר מכירה — היתרה תחושב אחרי שיוזנו התנאים.</div>';
+
+    if (!list.length) {
+      h += '<div class="empty small">עוד לא נרשם תשלום על הרכב הזה.</div>';
+    } else {
+      h += '<div class="pay-list">' + list.map(function (x) {
+        var flags = ((x.proof_check || {}).flags || []).filter(function (f) { return f.code !== 'NO_SCAN'; });
+        var who = x.status === 'approved' ? 'אושר ע"י ' + E(x.decided_by_name || '') + ' · ' + fmtDT(x.decided_at)
+          : x.status === 'rejected' ? 'נדחה ע"י ' + E(x.decided_by_name || '') + (x.decision_note ? ': ' + E(x.decision_note) : '')
+          : x.status === 'cancelled' ? 'בוטל ע"י ' + E(x.cancelled_by_name || '') + (x.cancel_note ? ': ' + E(x.cancel_note) : '')
+          : (x.self_recorded && !x.can_decide ? 'ממתין לאישור של מישהו אחר' : 'ממתין לאישור');
+        return '<div class="pay-row st-' + E(x.status) + '" data-pay="' + E(x.id) + '">' +
+          '<div class="pay-main">' +
+            '<div class="t"><span class="pay-amt">' + E(YM.nis(x.amount)) + '</span> · ' + E(x.method_he) + ' · ' + fmtDate(x.paid_on) +
+              ' <span class="pay-st st-' + E(x.status) + '">' + E(x.status_he) + '</span></div>' +
+            '<div class="s">' + E(x.payer_type_he || '') + (x.payer_name ? ': ' + E(x.payer_name) : '') +
+              (x.reference ? ' · אסמכתא ' + E(x.reference) : '') + (x.note ? ' · ' + E(x.note) : '') + '</div>' +
+            '<div class="s">נרשם ע"י ' + E(x.recorded_by_name || '') + ' · ' + fmtDT(x.recorded_at) + ' · ' + who + '</div>' +
+            (flags.length ? '<div class="pay-flags">' + flags.map(function (f) { return '<span>' + E(f.he) + '</span>'; }).join('') + '</div>' : '') +
+          '</div>' +
+          '<div class="pay-ctl">' +
+            (x.proof_url ? '<a class="btn-icon" href="' + E(x.proof_url) + '" target="_blank" rel="noopener">אסמכתא</a>' : '') +
+            (x.can_decide ? '<button class="btn-icon primary pay-ok" type="button">אישור</button><button class="btn-icon pay-no" type="button">דחייה</button>' : '') +
+            (x.can_cancel ? '<button class="btn-icon danger pay-cancel" type="button">ביטול</button>' : '') +
+          '</div></div>';
+      }).join('') + '</div>';
+      if (live.length !== list.length) h += '<div class="terms-note">תשלומים שנדחו או בוטלו נשארים ברשימה לתיעוד ולא נספרים ביתרה.</div>';
+    }
+
+    h += '<div class="pay-inv"><span class="k">חשבונית סופית</span>' +
+      (inv.length ? inv.map(function (x) {
+        return '<a class="doc" href="' + E(x.url || '#') + '" target="_blank" rel="noopener">חשבונית · ' + fmtDate(x.uploaded_at) + (x.uploaded_by_name ? ' · ' + E(x.uploaded_by_name) : '') + '</a>';
+      }).join('') : '<span class="s">עוד לא הועלתה</span>') +
+      (p.can_upload_invoice ? '<button class="btn-icon pay-inv-up" type="button">העלאת חשבונית</button>' : '') + '</div>';
+    return h + '</div>';
+  }
+
+  async function payCall(payload) {
+    payload.token = session.token;
+    var r;
+    try { r = await YM.api('/payments/action', payload); } catch (err) { r = { ok: false, message_he: err.message }; }
+    notice(r.message_he || (r.ok ? 'עודכן.' : 'הפעולה נכשלה.'), r.ok ? 'ok' : 'err');
+    if (r.ok) { openCard(state.cardId); load(false); }
+    return r;
+  }
+
+  function bindPayments(el, dealId) {
+    var box = el.querySelector('.pay');
+    if (!box) return;
+    var add = box.querySelector('.pay-add');
+    if (add) add.addEventListener('click', function () { startPayment(dealId); });
+    var invUp = box.querySelector('.pay-inv-up');
+    if (invUp) invUp.addEventListener('click', function () {
+      pickFile({ scope: 'deal', target_id: dealId, document_id: null, doc_type: 'final_invoice' });
+    });
+    box.querySelectorAll('.pay-row').forEach(function (row) {
+      var pid = row.getAttribute('data-pay');
+      var ok = row.querySelector('.pay-ok');
+      if (ok) ok.addEventListener('click', async function () {
+        if (!await uiConfirm('לאשר שהתשלום התקבל? הסכום ירד מהיתרה של הרכב.', 'אישור התשלום')) return;
+        ok.disabled = true;
+        payCall({ action: 'decide', payment_id: pid, decision: 'approve' });
+      });
+      var no = row.querySelector('.pay-no');
+      if (no) no.addEventListener('click', async function () {
+        var why = await uiPrompt('סיבת הדחייה (חובה):', '', 'דחיית התשלום');
+        if (why === null || !String(why).trim()) return;
+        payCall({ action: 'decide', payment_id: pid, decision: 'reject', note: why });
+      });
+      var cn = row.querySelector('.pay-cancel');
+      if (cn) cn.addEventListener('click', async function () {
+        var approved = row.classList.contains('st-approved');
+        var why = await uiPrompt(approved ? 'ביטול תשלום שכבר אושר — הסכום יחזור ליתרה של הרכב.\nסיבת הביטול (חובה):' : 'לבטל את רישום התשלום?\nסיבה (לא חובה):', '', 'ביטול התשלום');
+        if (why === null || (approved && !String(why).trim())) return;
+        payCall({ action: 'cancel', payment_id: pid, note: why });
+      });
+    });
+  }
+
+  /* רישום תשלום: קודם האסמכתא (חובה), אחריה סריקה שממלאת את השדות, ואז בדיקה ואישור */
+  function startPayment(dealId) {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.pdf,.jpg,.jpeg,.png,.heic,.webp'; inp.hidden = true;
+    document.body.appendChild(inp);
+    inp.addEventListener('change', async function () {
+      var f = inp.files && inp.files[0];
+      inp.remove();
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) { notice('הקובץ גדול מדי (עד 15MB).', 'err'); return; }
+      notice('מעלה את האסמכתא "' + f.name + '"…', 'info');
+      var fd = new FormData();
+      fd.append('token', session.token); fd.append('scope', 'deal'); fd.append('target_id', dealId);
+      fd.append('doc_type', 'payment_proof'); fd.append('file', f, f.name);
+      var up;
+      try {
+        var resp = await fetch(YM.API_BASE + '/documents/upload', { method: 'POST', body: fd });
+        up = await resp.json().catch(function () { return { ok: false, message_he: 'תשובה לא תקינה מהשרת.' }; });
+      } catch (err) { up = { ok: false, message_he: 'אין תקשורת עם השרת.' }; }
+      var docId = up && up.ok && up.document && up.document.id;
+      if (!docId) { notice((up && up.message_he) || 'העלאת האסמכתא נכשלה.', 'err'); return; }
+      notice('האסמכתא הועלתה. סורקים אותה כדי למלא את הפרטים…', 'info');
+      var sc;
+      try { sc = await YM.api('/payments/scan', { token: session.token, document_id: docId }); } catch (err) { sc = { ok: false }; }
+      notice('');
+      paymentDialog(dealId, docId, sc && sc.ok ? sc.scan : null, up.document.drive_url || null);
+    });
+    inp.click();
+  }
+
+  function paymentDialog(dealId, docId, scan, proofUrl) {
+    var p = (state.pay && state.pay[dealId]) || {}, s = p.summary || {};
+    scan = scan && scan.status === 'done' ? scan : null;
+    var today = new Date(); today = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    var method = (scan && scan.method) || 'bank_transfer';
+    var payer = method === 'financing' ? 'financing_company' : 'customer';
+    var opt = function (list, cur) {
+      return list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    };
+    var wrap = document.createElement('div');
+    wrap.className = 'modal ui-dialog pay-dialog';
+    wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true"><form class="form" novalidate>' +
+      '<h2>רישום תשלום</h2>' +
+      '<div class="sub">' + E(p.title || '') + (s.balance != null ? ' · יתרה על הרכב ' + E(YM.nis(s.balance)) : '') + '</div>' +
+      '<div class="banner info pay-scan">' + (scan
+        ? 'הפרטים מולאו מסריקת האסמכתא. בדקו שהם נכונים ותקנו אם צריך.'
+        : 'לא הצלחנו לקרוא את האסמכתא אוטומטית — מלאו את הפרטים ידנית.') +
+        (proofUrl ? ' <a href="' + E(proofUrl) + '" target="_blank" rel="noopener">פתיחת האסמכתא</a>' : '') + '</div>' +
+      (scan && (scan.beneficiary_name || scan.bank) ? '<div class="hint">באסמכתא: ' +
+        E([scan.beneficiary_name ? 'מוטב ' + scan.beneficiary_name : null, scan.beneficiary_account ? 'חשבון ' + scan.beneficiary_account : null, scan.bank].filter(Boolean).join(' · ')) + '</div>' : '') +
+      '<div class="grid2">' +
+        '<div class="field"><label for="py-amount">סכום (₪)</label><input id="py-amount" inputmode="decimal" dir="ltr" autocomplete="off" value="' + E(scan && scan.amount != null ? scan.amount : '') + '"></div>' +
+        '<div class="field"><label for="py-date">תאריך התשלום</label><input id="py-date" type="date" dir="ltr" max="' + today + '" value="' + E((scan && scan.paid_on) || today) + '"></div>' +
+        '<div class="field"><label for="py-method">אמצעי תשלום</label><select id="py-method">' + opt(PAY_METHODS, method) + '</select></div>' +
+        '<div class="field"><label for="py-ref">אסמכתא / מספר צ׳ק</label><input id="py-ref" dir="ltr" autocomplete="off" value="' + E((scan && scan.reference) || '') + '"></div>' +
+        '<div class="field"><label for="py-payer-type">מי שילם</label><select id="py-payer-type">' + opt(PAY_PAYERS, payer) + '</select></div>' +
+        '<div class="field"><label for="py-payer">שם המשלם</label><input id="py-payer" autocomplete="off" value="' + E((scan && scan.payer_name) || '') + '"></div>' +
+      '</div>' +
+      '<div class="field"><label for="py-note">הערה (לא חובה)</label><input id="py-note" autocomplete="off"></div>' +
+      '<div class="modal-actions">' +
+        (p.can_confirm ? '<button class="btn-primary" type="submit" data-confirm="1">אישור קבלת התשלום</button>' : '') +
+        '<button class="' + (p.can_confirm ? 'btn-ghost' : 'btn-primary') + '" type="submit" data-confirm="0">' + (p.can_confirm ? 'שמירה כממתין לאישור' : 'רישום התשלום') + '</button>' +
+        '<button class="btn-ghost ui-cancel" type="button">ביטול</button></div>' +
+      (p.can_confirm ? '' : '<div class="hint">התשלום יירשם כממתין — מנהל או הנהלת חשבונות מאשרים אותו, ורק אז הוא יורד מהיתרה.</div>') +
+      '</form></div>';
+    document.body.appendChild(wrap);
+    var q = function (id) { return wrap.querySelector(id); };
+    var done = function () { document.removeEventListener('keydown', onKey, true); wrap.remove(); };
+    var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } };
+    var cancel = function () {
+      done();
+      notice('הרישום בוטל. האסמכתא שהועלתה נשארה בתיק העסקה ולא נספרה כתשלום.', 'info');
+    };
+    document.addEventListener('keydown', onKey, true);
+    q('.ui-cancel').addEventListener('click', cancel);
+    q('#py-method').addEventListener('change', function () {
+      if (q('#py-method').value === 'financing') q('#py-payer-type').value = 'financing_company';
+    });
+    var confirmFlag = false;
+    wrap.querySelectorAll('button[type=submit]').forEach(function (b) {
+      b.addEventListener('click', function () { confirmFlag = b.getAttribute('data-confirm') === '1'; });
+    });
+    q('form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var amount = String(q('#py-amount').value).replace(/[^0-9.]/g, '');
+      if (!amount || !(Number(amount) > 0)) { notice('חסר סכום תקין.', 'err'); q('#py-amount').focus(); return; }
+      if (!q('#py-date').value) { notice('חסר תאריך התשלום.', 'err'); return; }
+      if (q('#py-method').value === 'check' && !q('#py-ref').value.trim()) { notice('לצ׳ק חובה להזין מספר צ׳ק.', 'err'); q('#py-ref').focus(); return; }
+      wrap.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      var r = await payCall({ action: 'record', deal_id: dealId, proof_document_id: docId, confirm: confirmFlag,
+        amount: amount, paid_on: q('#py-date').value, method: q('#py-method').value, reference: q('#py-ref').value.trim(),
+        payer_type: q('#py-payer-type').value, payer_name: q('#py-payer').value.trim(), note: q('#py-note').value.trim() });
+      if (r && r.ok) {
+        done();
+        var fl = ((r.proof_check || {}).flags || []).filter(function (f) { return f.code !== 'NO_SCAN'; });
+        if (fl.length) notice((r.message_he || '') + ' שימו לב: ' + fl.map(function (f) { return f.he; }).join(' · '), 'info');
+      } else {
+        wrap.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+      }
+    });
+    setTimeout(function () { q('#py-amount').focus(); }, 30);
+  }
+
+  /* ---------- הסרת רכב מעסקה ----------
+     סיבה חובה. בלי תשלומים — מוסר מיד. עם תשלום חלקי או מלא — בקשה שמנהל מאשר. אחרי שהרישוי התחיל — חסום. */
+  var REMOVE_REASONS = [['customer_changed_mind', 'הלקוח לא רוצה את הרכב'], ['not_paid', 'הלקוח לא שילם'], ['price', 'מחיר'],
+    ['color', 'צבע'], ['model', 'דגם'], ['year', 'שנתון'], ['other', 'סיבה אחרת']];
+
+  function removalState(d) {
+    var p = state.pay && state.pay[d.id];
+    return (p && p.removal) || {};
+  }
+
+  function removalHtml(d) {
+    var r = removalState(d);
+    if (d.deal_status === 'cancelled' && r.decision && r.decision !== 'rejected') {
+      return '<div class="rm-note">הרכב הוסר מהעסקה' + (r.removed_vehicle ? ' (' + E(r.removed_vehicle) + ')' : '') + ' · ' + E(r.reason_he || '') + (r.reason ? ': ' + E(r.reason) : '') +
+        (r.decided_by_name ? ' · ' + E(r.decided_by_name) + ' · ' + fmtDT(r.decided_at) : '') +
+        (Number(r.removed_paid_amount) ? '<span class="warn-txt"> · נרשמו עליו תשלומים מאושרים בסך ' + E(YM.nis(r.removed_paid_amount)) + ' — להחזיר ללקוח או לזקוף לרכב אחר</span>' : '') + '</div>';
+    }
+    if (!r.pending) {
+      return r.decision === 'rejected' && d.deal_status !== 'cancelled'
+        ? '<div class="rm-note">בקשת הסרה נדחתה ע"י ' + E(r.decided_by_name || '') + (r.decision_note ? ': ' + E(r.decision_note) : '') + '</div>' : '';
+    }
+    return '<div class="rm-req"><div><b>ממתין לאישור מנהל: הסרת הרכב מהעסקה</b>' +
+      '<span class="s">' + E(r.reason_he || '') + (r.reason ? ': ' + E(r.reason) : '') + ' · ביקש ' + E(r.requested_by_name || '') + ' · ' + fmtDT(r.requested_at) + '</span></div>' +
+      '<div class="rm-acts">' +
+        (r.can_approve ? '<button class="btn-icon primary rm-ok" type="button">אישור ההסרה</button><button class="btn-icon rm-no" type="button">דחייה</button>' : '') +
+        (r.requested_by_me || r.can_approve ? '<button class="btn-icon rm-back" type="button">ביטול הבקשה</button>' : '') +
+      '</div></div>';
+  }
+
+  async function removalCall(payload) {
+    payload.token = session.token;
+    var r;
+    try { r = await YM.api('/deals/remove-vehicle', payload); } catch (err) { r = { ok: false, message_he: err.message }; }
+    if (r.error !== 'CONFIRM_PAYMENTS') notice(r.message_he || (r.ok ? 'עודכן.' : 'הפעולה נכשלה.'), r.ok ? 'ok' : 'err');
+    if (r.ok) { openCard(state.cardId); load(false); }
+    return r;
+  }
+
+  function bindRemoval(el, dealId) {
+    var btn = el.querySelector('.deal-remove');
+    if (btn) btn.addEventListener('click', function () {
+      if (btn.getAttribute('data-blocked')) { notice('הרישוי של הרכב כבר התחיל — אי אפשר להסיר אותו מהעסקה.', 'err'); return; }
+      removalDialog(dealId);
+    });
+    var ok = el.querySelector('.rm-ok');
+    if (ok) ok.addEventListener('click', async function () {
+      var s = ((state.pay && state.pay[dealId]) || {}).summary || {};
+      if (!await uiConfirm('לאשר את הסרת הרכב מהעסקה?' +
+        (Number(s.approved) ? '\nעל הרכב נרשמו תשלומים מאושרים בסך ' + YM.nis(s.approved) + ' — הם יישארו רשומים ויהיה צריך להחזיר אותם ללקוח או לזקוף לרכב אחר.' : '') +
+        (Number(s.pending) ? '\nתשלומים שממתינים לאישור (' + YM.nis(s.pending) + ') יבוטלו.' : ''), 'אישור ההסרה', true)) return;
+      removalCall({ action: 'decide', deal_id: dealId, decision: 'approve' });
+    });
+    var no = el.querySelector('.rm-no');
+    if (no) no.addEventListener('click', async function () {
+      var why = await uiPrompt('סיבת הדחייה (חובה):', '', 'דחיית הבקשה');
+      if (why === null || !String(why).trim()) return;
+      removalCall({ action: 'decide', deal_id: dealId, decision: 'reject', note: why });
+    });
+    var back = el.querySelector('.rm-back');
+    if (back) back.addEventListener('click', function () { removalCall({ action: 'withdraw', deal_id: dealId }); });
+  }
+
+  function removalDialog(dealId) {
+    var p = (state.pay && state.pay[dealId]) || {}, s = p.summary || {}, r = p.removal || {};
+    var paid = (Number(s.approved) || 0) + (Number(s.pending) || 0);
+    var wrap = document.createElement('div');
+    wrap.className = 'modal ui-dialog pay-dialog';
+    wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true"><form class="form" novalidate>' +
+      '<h2>הסרת הרכב מהעסקה</h2><div class="sub">' + E(p.title || '') + '</div>' +
+      (paid ? '<div class="banner">על הרכב רשומים תשלומים: ' + E(YM.nis(Number(s.approved) || 0)) + ' מאושרים' +
+          (Number(s.pending) ? ' ו-' + E(YM.nis(s.pending)) + ' ממתינים לאישור' : '') + '. ' +
+          (r.can_approve ? 'ההסרה תבטל את הממתינים; המאושרים יישארו רשומים ויהיה צריך להחזיר אותם ללקוח או לזקוף לרכב אחר.'
+                         : 'ההסרה תישלח לאישור מנהל, והרכב יישאר בעסקה עד שיאשר.') + '</div>'
+            : '<div class="hint">על הרכב לא רשום תשלום — הוא יוסר מיד ויחזור למלאי.</div>') +
+      '<div class="field"><label for="rm-code">סיבת ההסרה</label><select id="rm-code"><option value="">בחירת סיבה…</option>' +
+        REMOVE_REASONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="rm-text">פירוט</label><input id="rm-text" autocomplete="off" placeholder="למשל: הלקוח מעדיף את הדגם בצבע שחור"></div>' +
+      '<div class="modal-actions"><button class="btn-primary danger" type="submit">' + (paid && !r.can_approve ? 'שליחה לאישור מנהל' : 'הסרת הרכב') + '</button>' +
+      '<button class="btn-ghost ui-cancel" type="button">ביטול</button></div></form></div>';
+    document.body.appendChild(wrap);
+    var done = function () { document.removeEventListener('keydown', onKey, true); wrap.remove(); };
+    var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+    document.addEventListener('keydown', onKey, true);
+    wrap.querySelector('.ui-cancel').addEventListener('click', done);
+    wrap.querySelector('form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var code = wrap.querySelector('#rm-code').value, text = wrap.querySelector('#rm-text').value.trim();
+      if (!code) { notice('חובה לבחור סיבה להסרת הרכב.', 'err'); return; }
+      if (code === 'other' && !text) { notice('בסיבה אחרת — חובה לפרט.', 'err'); return; }
+      wrap.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      var res = await removalCall({ action: 'request', deal_id: dealId, reason_code: code, reason: text, confirm: !!(paid && r.can_approve) });
+      if (res && res.ok) done(); else wrap.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
     });
   }
 
