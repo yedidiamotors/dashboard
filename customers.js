@@ -1625,6 +1625,12 @@
     syncDealHints();
     vp.loaded = false;
     setPicked(null);
+    /* עריכת עסקה קיימת: הרכב שכבר נבחר (משויך או "מבוקש") נשאר מוצג בטופס, והמחיר שלו ממולא */
+    var dv = deal && deal.vehicle;
+    if (dv && dv.id) {
+      setPicked({ id: dv.id, label: [dv.title || ((dv.make || '') + ' ' + (dv.model || '')), dv.model_year, dv.color, dv.vin ? String(dv.vin).slice(-6) : null].filter(Boolean).join(' · ') });
+      if (dv.sale_price != null) { dForm.sale_price.value = dv.sale_price; if (window.YMVat) YMVat.sync(dForm.sale_price); }
+    }
     document.getElementById('veh-list').innerHTML = '';
     hide('card-modal');
     show('deal-modal');
