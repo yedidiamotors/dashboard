@@ -509,3 +509,120 @@
 /* מחיר לפני/כולל מע"מ */
 .vat-hint { font-size: 12px; min-height: 15px; }
 .vat-net-field input { background: #101216; }
+
+/* ============================================================
+   כרטיס לקוח ועסקה — דף מלא ברוחב המסך, מחולק לסקשנים (28/11)
+   ============================================================ */
+#card-modal { padding: 0; align-items: stretch; background: var(--bg); }
+#card-modal > .modal-box.wide {
+  max-width: none; width: 100%; min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0;
+  background: var(--bg); padding: 28px clamp(16px, 3.2vw, 56px) 56px;
+}
+#card-modal .modal-x {
+  position: fixed; top: 16px; inset-inline-end: clamp(12px, 2.4vw, 40px); width: 44px; height: 44px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--surface-raised); border: 1px solid var(--border); z-index: 70;
+}
+#card-body { max-width: 1640px; margin: 0 auto; }
+#card-body .card-head-c { padding-inline-end: 60px; }
+#card-body .card-head-c h2 { font-size: 28px; }
+#card-body .card-head-c .sub { font-size: 14.5px; color: var(--text-dim); }
+#card-body .sect { margin-top: 24px; }
+#card-body .sect > h3 {
+  font-size: 17px; letter-spacing: 0; color: var(--text); font-weight: 500;
+  margin: 0 0 14px; padding-bottom: 9px; border-bottom: 1px solid var(--border);
+}
+
+/* החלק התחתון של כרטיס הלקוח: שני טורים במסך רחב */
+.card-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; margin-top: 24px; }
+#card-body .card-cols > .sect {
+  margin-top: 0; min-width: 0; background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+}
+.card-cols > #portal-sect, .card-cols > .sect-wide { grid-column: 1 / -1; }
+
+/* הזמנה */
+#card-body .order { background: var(--surface-card); border-radius: 14px; padding: 20px 22px 18px; gap: 16px; margin-bottom: 20px; }
+#card-body .order-no { font-size: 20px; }
+#card-body .order-sub { font-size: 13.5px; color: var(--text-dim); }
+#card-body .order-state { font-size: 13px; padding: 5px 12px; }
+.order-sum-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-thead); padding: 14px 16px; }
+.order-sum-h { font-size: 13px; color: var(--text-dim); margin-bottom: 10px; }
+#card-body .order-sum { border-top: 0; padding-top: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; }
+#card-body .order-sum .k { font-size: 12.5px; color: var(--text-dim); }
+#card-body .order-sum .v { font-size: 16px; }
+#card-body .order-sum .strong .v { font-size: 20px; }
+.order-deals { display: flex; flex-direction: column; gap: 22px; }
+
+/* לשונית לכל רכב בהזמנה */
+.veh-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.veh-tab {
+  background: none; border: 0; border-bottom: 3px solid transparent; color: var(--text-dim); cursor: pointer;
+  padding: 9px 16px; min-height: 44px; font: inherit; font-size: 14.5px; text-align: start;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; unicode-bidi: plaintext;
+}
+.veh-tab .n { font-size: 11.5px; color: var(--text-faint); }
+.veh-tab:hover { color: var(--text); }
+.veh-tab.is-active { color: var(--text); font-weight: 500; border-bottom-color: var(--accent); }
+.veh-tab-all { margin-inline-start: auto; font-size: 13px; }
+
+/* רכב בעסקה: כותרת, ואחריה סקשנים ממוספרים */
+#card-body .deal { background: transparent; border: 0; padding: 0; margin: 0; gap: 14px; }
+.deal-top {
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;
+}
+#card-body .deal .veh { font-size: 19px; font-weight: 500; }
+#card-body .deal .veh small { font-size: 13.5px; color: var(--text-dim); margin-top: 3px; font-weight: 400; }
+#card-body .deal .line { font-size: 13.5px; color: var(--text-dim); }
+#card-body .deal-status { font-size: 13px; padding: 5px 12px; }
+.deal-secs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.dsec { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); overflow: hidden; min-width: 0; }
+.dsec-money, .dsec-lic { grid-column: 1 / -1; }
+.dsec-h {
+  margin: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  font-size: 16px; font-weight: 500; color: var(--text); background: var(--surface-thead); border-bottom: 1px solid var(--border);
+}
+.dnum {
+  width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--accent); color: #fff;
+  font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center;
+}
+.dsec-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dsec-money .dsec-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.dsec-money .dsec-body > :only-child { grid-column: 1 / -1; }
+.dsec .terms, .dsec .agr, .dsec .cart, .dsec .checklist, .dsec .ofm { border-top: 0; margin-top: 0; padding-top: 0; min-width: 0; }
+.dsec .cl-head { font-size: 14px; color: var(--text-strong); font-weight: 500; margin-bottom: 8px; }
+.dsec .terms-grid { gap: 12px 18px; }
+.dsec .terms-grid .k { font-size: 12.5px; color: var(--text-dim); }
+.dsec .terms-grid .v { font-size: 15px; }
+.dsec .terms-note { font-size: 13px; color: var(--text-dim); }
+.dsec .cart-line .t { font-size: 14.5px; }
+.dsec .cart-line .s { font-size: 12.5px; color: var(--text-dim); }
+.dsec .cart-price { font-size: 15px; }
+.dsec .agr-row .t { font-size: 14.5px; }
+.dsec .agr-row .s { font-size: 13px; color: var(--text-dim); }
+.dsec .doc { font-size: 13px; padding: 5px 11px; }
+.dsec .reg-line { font-size: 14.5px; padding: 12px 14px; border-radius: 8px; }
+.dsec .reg-line .k { font-size: 12.5px; color: var(--text-dim); }
+.dsec .reg-line .miss, .dsec .reg-line .gate { font-size: 13px; }
+.dsec .empty.small { text-align: start; padding: 0; }
+.deal-acts {
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); padding: 10px 16px;
+}
+.deal-acts .k { font-size: 13px; color: var(--text-dim); }
+
+@media (max-width: 1100px) {
+  .deal-secs, .card-cols { grid-template-columns: minmax(0, 1fr); }
+  .dsec-money .dsec-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  #card-body .card-head-c h2 { font-size: 22px; }
+  #card-body .order { padding: 14px 12px; }
+  #card-body .card-cols > .sect { padding: 14px 12px; }
+  .dsec-h { font-size: 15px; padding: 11px 12px; }
+  .dsec-body { padding: 12px; }
+  .deal-top { padding: 12px; }
+  .veh-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .veh-tab { flex: none; }
+  .veh-tab-all { margin-inline-start: 0; }
+  .dsec .terms-grid { grid-template-columns: 1fr 1fr; }
+}

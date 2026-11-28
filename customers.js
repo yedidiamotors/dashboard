@@ -477,7 +477,7 @@
       var byId = {}; deals.forEach(function (d) { byId[d.id] = d; });
       orders = orders.slice().sort(function (a, b) { return (a.archived ? 1 : 0) - (b.archived ? 1 : 0); });
       var archN = orders.filter(function (o) { return o.archived; }).length;
-      h += '<div class="sect"><h3>הזמנות (' + (orders.length - archN) + (archN ? ' · ' + archN + ' בארכיון' : '') + ')</h3>';
+      h += '<div class="sect sect-orders"><h3>הזמנות (' + (orders.length - archN) + (archN ? ' · ' + archN + ' בארכיון' : '') + ')</h3>';
       if (!orders.length) h += '<div class="empty small">אין הזמנות עדיין. "הזמנה חדשה" פותחת עגלה עם הרכב הראשון.</div>';
       orders.forEach(function (o) { h += orderHtml(o, byId, res.viewer); });
       h += '</div>';
@@ -488,6 +488,7 @@
       h += '</div>';
     }
 
+    h += '<div class="card-cols">';
     // ההרשאה נבדקת בשרת; סשן שנפתח לפני הוספת ההרשאה עדיין לא מכיר אותה ברשימה המקומית
     if (can('manage_customer_portal') || can('create_customer_deal')) {
       h += '<div class="sect" id="portal-sect"><h3>האיזור האישי של הלקוח</h3><div class="empty small">טוען…</div></div>';
@@ -511,7 +512,7 @@
     }
 
     if (Array.isArray(act)) {
-      h += '<div class="sect"><h3>היסטוריית שינויים</h3>' +
+      h += '<div class="sect sect-wide"><h3>היסטוריית שינויים</h3>' +
         (act.length ? '<div class="timeline">' + act.slice(0, 40).map(function (l) {
           var what = (l.action === 'create' ? 'יצירה' : l.action === 'status_change' ? 'שינוי סטטוס' : l.action === 'delete' ? 'מחיקה' : 'עדכון') +
             ' · ' + entityHe(l.entity_type) + (l.field_name ? ' · ' + E(l.field_name) : '');
@@ -519,6 +520,7 @@
           return '<div class="tl"><div class="t">' + fmtDT(l.performed_at) + '</div><div>' + what + det + (l.performed_by_name ? ' · ' + E(l.performed_by_name) : '') + '</div></div>';
         }).join('') + '</div>' : '<div class="empty small">אין שינויים עדיין.</div>') + '</div>';
     }
+    h += '</div>';
     return h;
   }
 
@@ -533,43 +535,59 @@
       (v.sale_price != null ? ' · מחיר ' + YM.nis(v.sale_price) : '') + '</small>' : 'ללא רכב משויך<small>אפשר לשייך רכב בעריכת העסקה</small>';
     var closed = d.deal_status === 'completed' || d.deal_status === 'cancelled';
     var mine = viewer && (viewer.role !== 'sales' || viewer.id === d.created_by_staff_id);
+    var docs = d.documents || [];
+    var sec = function (cls, n, title, body) {
+      return '<section class="dsec ' + cls + '"><h4 class="dsec-h"><span class="dnum">' + n + '</span>' + title + '</h4><div class="dsec-body">' + body + '</div></section>';
+    };
     var h = '<div class="deal" data-id="' + E(d.id) + '">' +
-      '<div class="head"><div class="veh">' + vehTxt + '</div><span class="deal-status ' + E(d.deal_status) + '">' + E(d.status_he) + '</span></div>' +
+      '<div class="deal-top"><div class="head"><div class="veh">' + vehTxt + '</div><span class="deal-status ' + E(d.deal_status) + '">' + E(d.status_he) + '</span></div>' +
       '<div class="line">נפתחה ' + fmtDate(d.created_at) + (d.created_by_name ? ' · ' + E(d.created_by_name) : '') +
         (d.financing_required ? ' · במימון' + (d.financing_on_private_name ? ' (על שם פרטי)' : '') : '') +
-        (d.customer_docs && d.customer_docs.total ? ' · מסמכי לקוח ' + d.customer_docs.done + '/' + d.customer_docs.total : '') + '</div>';
-    h += ownerHtml(d);
-    h += regLineHtml(d, mine, closed);
-    var docs = d.documents || [];
-    h += '<div class="docs">' + docs.map(function (x) {
+        (d.customer_docs && d.customer_docs.total ? ' · מסמכי לקוח ' + d.customer_docs.done + '/' + d.customer_docs.total : '') + '</div>' +
+      ownerHtml(d) + '</div>';
+
+    h += '<div class="deal-secs">';
+
+    // 1. כספים — מחיר ותנאים, והאביזרים של הרכב הזה
+    h += sec('dsec-money', 1, 'כספים ותשלומים', termsHtml(d, mine, closed) + cartHtml(d));
+
+    // 2. רישוי ומסירה — על שם מי נרשם, ומה חסר כדי להוציא רישיון
+    h += sec('dsec-lic', 2, 'רישוי ומסירה', regLineHtml(d, mine, closed) +
+      (d.deal_status !== 'cancelled'
+        ? '<div class="checklist" data-deal="' + E(d.id) + '"><div class="cl-head"><span>מסמכי לקוח · דרישות רישוי ומסירה</span><button class="btn-icon cl-toggle" type="button">הצג checklist</button></div><div class="cl-body" hidden></div></div>'
+        : ''));
+
+    // 3. טפסים והסכם
+    var forms = orderFormHtml(d, mine) + agreementHtml(d, mine);
+    h += sec('dsec-forms', 3, 'טפסים והסכם', forms);
+
+    // 4. מסמכי העסקה
+    var docsBody = docs.length ? '<div class="docs">' + docs.map(function (x) {
       var open = x.is_open_for_upload && !x.drive_url;
       return '<span class="doc' + (open ? ' open' : '') + '">' + (x.drive_url ? '<a href="' + E(x.drive_url) + '" target="_blank" rel="noopener">' + E(x.doc_type_he) + '</a>' : E(x.doc_type_he)) +
         (open ? ' · ממתין להעלאה' + (mine && !closed ? ' <button class="doc-up" type="button" data-doc="' + E(x.id) + '" data-type="' + E(x.doc_type) + '">העלאה</button>' : '') : '') + '</span>';
-    }).join('') + '</div>';
-    h += termsHtml(d, mine, closed);
-    h += cartHtml(d);
-    h += orderFormHtml(d, mine);
-    h += agreementHtml(d, mine);
-    if (d.deal_status !== 'cancelled') {
-      h += '<div class="checklist" data-deal="' + E(d.id) + '"><div class="cl-head"><span>מסמכי לקוח · רישוי ומסירה</span><button class="btn-icon cl-toggle" type="button">הצג checklist</button></div><div class="cl-body" hidden></div></div>';
-    }
-    if (mine) {
-      h += '<div class="actions">';
-      if (!closed) {
-        h += '<select class="small deal-up-sel" aria-label="העלאת מסמך"><option value="">העלאת מסמך…</option>' + DEAL_DOCS.map(function (x) {
+    }).join('') + '</div>' : '<div class="empty small">אין מסמכים בעסקה עדיין.</div>';
+    if (mine && !closed) {
+      docsBody += '<div class="actions">' +
+        '<select class="small deal-up-sel" aria-label="העלאת מסמך"><option value="">העלאת מסמך…</option>' + DEAL_DOCS.map(function (x) {
           return '<option value="' + x[0] + '">' + x[1] + '</option>';
-        }).join('') + '</select>';
-        h += '<select class="small deal-status-sel" aria-label="שינוי סטטוס">' + DEAL_STATUSES.map(function (s) {
+        }).join('') + '</select>' +
+        (can('open_document_request')
+          ? '<select class="small deal-doc-sel" aria-label="בקשת מסמך"><option value="">בקשת מסמך מהלקוח…</option>' + DEAL_DOCS.map(function (x) {
+              return '<option value="' + x[0] + '">' + x[1] + '</option>';
+            }).join('') + '</select>'
+          : '') + '</div>';
+    }
+    h += sec('dsec-docs', 4, 'מסמכי העסקה', docsBody);
+
+    h += '</div>';
+
+    if (mine && !closed) {
+      h += '<div class="actions deal-acts"><span class="k">סטטוס העסקה</span>' +
+        '<select class="small deal-status-sel" aria-label="שינוי סטטוס">' + DEAL_STATUSES.map(function (s) {
           return '<option value="' + s[0] + '"' + (s[0] === d.deal_status ? ' selected' : '') + '>' + s[1] + '</option>';
-        }).join('') + '</select>';
-        if (!v) h += '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>';
-        if (can('open_document_request')) {
-          h += '<select class="small deal-doc-sel" aria-label="בקשת מסמך"><option value="">בקשת מסמך…</option>' + DEAL_DOCS.map(function (x) {
-            return '<option value="' + x[0] + '">' + x[1] + '</option>';
-          }).join('') + '</select>';
-        }
-      }
-      h += '</div>';
+        }).join('') + '</select>' +
+        (!v ? '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>' : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -643,15 +661,31 @@
         '. האישור הקודם כבר לא תקף — יש לשלוח שוב.</div>';
     }
 
-    var ids = (o.deals || []).map(function (x) { return x.deal_id; });
-    ids.forEach(function (id) { if (byId[id]) h += dealHtml(byId[id], viewer); });
-
-    h += '<div class="order-sum">' +
+    // סיכום כספי של כל ההזמנה — לפני הרכבים, כדי שהשורה התחתונה תהיה הדבר הראשון שרואים
+    h += '<div class="order-sum-wrap"><div class="order-sum-h">סיכום כספי של כל ההזמנה</div>' +
+      '<div class="order-sum">' +
       sumCell('רכבים', t.vehicles) + sumCell('אביזרים ושירותים', t.extras) + sumCell('סה״כ כולל מע״מ', t.grand, true) +
       (t.trade_in ? sumCell('זיכוי טרייד-אין', -t.trade_in) : '') +
       (t.down_payment ? sumCell('מקדמה', -t.down_payment) : '') +
       (t.financing ? sumCell('מימון', -t.financing) : '') +
-      sumCell('יתרה לתשלום', t.balance, true) + '</div>';
+      sumCell('יתרה לתשלום', t.balance, true) + '</div>' + '</div>';
+
+    // רכב לכל לשונית כשיש יותר מרכב אחד בהזמנה
+    var ids = (o.deals || []).map(function (x) { return x.deal_id; }).filter(function (id) { return byId[id]; });
+    var actTab = state.vehTab === '' ? '' : (ids.indexOf(state.vehTab) > -1 ? state.vehTab : ids[0]);
+    if (ids.length > 1) {
+      h += '<div class="veh-tabs" role="tablist">' + ids.map(function (id, i) {
+        var dv = byId[id].vehicle;
+        return '<button class="veh-tab' + (id === actTab ? ' is-active' : '') + '" type="button" role="tab" data-deal="' + E(id) + '">' +
+          '<span class="n">רכב ' + (i + 1) + '</span>' + E(dv ? (dv.title || (dv.make + ' ' + dv.model)) : 'ללא רכב') + '</button>';
+      }).join('') + '<button class="veh-tab veh-tab-all' + (actTab === '' ? ' is-active' : '') + '" type="button" data-deal="">הצגת כל הרכבים</button></div>';
+    }
+    h += '<div class="order-deals' + (ids.length > 1 ? ' tabbed' : '') + '">';
+    ids.forEach(function (id, i) {
+      h += '<div class="veh-pane" data-deal="' + E(id) + '"' + (ids.length > 1 && actTab !== '' && id !== actTab ? ' hidden' : '') + '>' + dealHtml(byId[id], viewer) + '</div>';
+    });
+    h += '</div>';
+
     if (t.count && !t.priced) h += '<div class="terms-note">לחלק מהרכבים עוד אין מחיר מכירה — הסכום חלקי.</div>';
     if (o.pending_lines) h += '<div class="terms-note warn">' + o.pending_lines + ' שורות ממתינות לאישור מנהל — עד אז לא ניתן לשלוח את ההזמנה.</div>';
 
@@ -1434,6 +1468,17 @@
 
       var ofo = el.querySelector('.of-open');
       if (ofo) ofo.addEventListener('click', function () { openOrderForm(id); });
+    });
+    body.querySelectorAll('.veh-tabs').forEach(function (tabs) {
+      var panes = tabs.parentNode.querySelectorAll('.order-deals > .veh-pane');
+      tabs.querySelectorAll('.veh-tab').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var want = b.getAttribute('data-deal');
+          state.vehTab = want;
+          tabs.querySelectorAll('.veh-tab').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+          panes.forEach(function (pn) { pn.hidden = !!want && pn.getAttribute('data-deal') !== want; });
+        });
+      });
     });
     bindOrders(res);
   }
