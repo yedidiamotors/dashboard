@@ -7,8 +7,13 @@
 
    השרת (vehicle_view) מחזיר ב-viewer:
      can_publish — האם מותר למשתמש לשנות
-     website     — { published, by_panel, set_by, set_at }
+     website     — { published, by_panel, set_by, set_at, hidden }
    ו-vehicle.share קיים רק לרכב שכבר מופיע בפועל באתר.
+
+   פרטים פנימיים (28/11/2026): מי שיש לו edit_website_details (מנהל מערכת, מנהל מכירות,
+   איש מכירות) מסמן אילו פרטים של הרכב מוצגים באתר ואילו נשארים מידע פנימי.
+   website.hidden הוא רשימת המפתחות שלא יוצגו; can_site_fields — האם מותר לשנות.
+   השמירה עוברת באותו נתיב (/inventory/publish) עם hidden: [...].
    ============================================================ */
 (function () {
   'use strict';
@@ -26,6 +31,40 @@
     if (isNaN(d.getTime())) return '';
     var p = function (n) { return String(n).padStart(2, '0'); };
     return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /* הפרטים שהאתר מציג לכל רכב ואפשר להשאיר פנימיים. יצרן, דגם, שנה, גימור וסטטוס מוצגים תמיד —
+     הם קובעים לאיזה כרטיס באתר הרכב שייך. אותה רשימה נאכפת בשרת (vehicle_site_fields_set). */
+  var FIELDS = [
+    ['color', 'צבע'], ['description', 'תיאור'], ['features', 'תוספות (חניה אוטומטית, הנעה מרחוק, נקודת עיגון)'],
+    ['equipment', 'אבזור לפי רמת הגימור'], ['safety', 'בטיחות ועזרי נהיגה'],
+    ['engine', 'מנוע'], ['drivetrain', 'הנעה'], ['fuel', 'דלק'], ['transmission', 'תיבת הילוכים'],
+    ['body', 'מרכב'], ['doors', 'דלתות'], ['seats', 'מושבים'], ['gvwr', 'משקל כולל'],
+    ['plant', 'ארץ ייצור'], ['series', 'סדרה']
+  ];
+
+  function fieldsHtml(viewer) {
+    var w = viewer.website || {};
+    if (!Array.isArray(w.hidden)) return '';
+    var hidden = w.hidden;
+    var h = '<div class="pub-fields" id="pub-fields"><h4>אילו פרטים מוצגים באתר</h4>';
+    if (!viewer.can_site_fields) {
+      var names = FIELDS.filter(function (f) { return hidden.indexOf(f[0]) > -1; }).map(function (f) { return f[1]; });
+      return h + '<p class="note">' + (names.length
+        ? 'מידע פנימי, לא מוצג באתר: ' + E(names.join(' · ')) + '.'
+        : 'כל פרטי הרכב מוצגים באתר.') + '</p></div>';
+    }
+    h += '<p class="note">פרט מסומן מוצג באתר. פרט שהסימון הוסר ממנו נשאר מידע פנימי בפאנל. ' +
+      'יצרן, דגם, שנה, גימור וסטטוס מוצגים תמיד; התמונות נבחרות ב"תמונות לאתר".</p>' +
+      '<div class="vf-ticks">' + FIELDS.map(function (f) {
+        return '<label class="tick"><input type="checkbox" data-pf="' + f[0] + '"' +
+          (hidden.indexOf(f[0]) > -1 ? '' : ' checked') + '> ' + E(f[1]) + '</label>';
+      }).join('') + '</div>' +
+      '<p class="note">רכבים חדשים מאותו דגם מוצגים באתר בכרטיס אחד: פרט טכני (מנוע, משקל וכדומה) שהוסר ברכב אחד מוסר מהכרטיס המשותף. ' +
+      'צבע, תוספות ותיאור מוסרים רק עבור הרכב הזה.</p>' +
+      '<div class="doc-tools"><button class="btn-icon primary" type="button" data-pf-save disabled>שמירת הפרטים</button>' +
+      '<span class="pf-count">' + (hidden.length === 1 ? 'פרט פנימי אחד' : hidden.length ? hidden.length + ' פרטים פנימיים' : 'כל הפרטים מוצגים') + '</span></div>';
+    return h + '</div>';
   }
 
   /* המצב כפי שהוא צריך להיות באתר: סימון מהפאנל אם קיים, אחרת מה שבפועל באתר (לפי הגיליון) */
@@ -71,7 +110,7 @@
           ? ' <button class="btn-icon" type="button" data-pub="release">לחזור לפי הגיליון</button>' : '') +
         '</div>';
     }
-    return h + '</div>';
+    return h + fieldsHtml(viewer) + '</div>';
   }
 
   /* opts: { token, showCard(res), error(text), toast(text) } */
@@ -80,6 +119,35 @@
     var box = host.querySelector('#pub-sect');
     if (!box) return;
     var v = res.vehicle || {};
+
+    // פרטים פנימיים: שינוי בסימון מפעיל את כפתור השמירה
+    var pf = box.querySelector('#pub-fields');
+    var save = pf && pf.querySelector('[data-pf-save]');
+    if (save) {
+      var ticks = pf.querySelectorAll('[data-pf]');
+      var readHidden = function () {
+        var out = [];
+        ticks.forEach(function (t) { if (!t.checked) out.push(t.getAttribute('data-pf')); });
+        return out;
+      };
+      var initial = readHidden().join(',');
+      pf.addEventListener('change', function () { save.disabled = readHidden().join(',') === initial; });
+      save.addEventListener('click', async function () {
+        if (save.disabled) return;
+        save.disabled = true; save.textContent = 'שומר…';
+        var r;
+        try { r = await YM.api('/inventory/publish', { token: opts.token, vehicle_id: v.id, hidden: readHidden() }); }
+        catch (err) { r = { ok: false, message_he: err.message }; }
+        if (r && r.ok === true && r.card && r.card.ok === true) {
+          if (opts.toast) opts.toast(r.message_he || 'נשמר.');
+          opts.showCard(r.card);
+        } else {
+          save.disabled = false; save.textContent = 'שמירת הפרטים';
+          if (opts.error) opts.error((r && r.message_he) || 'השמירה נכשלה.');
+        }
+      });
+    }
+
     box.addEventListener('click', async function (e) {
       var b = e.target.closest('[data-pub]');
       if (!b || b.disabled) return;

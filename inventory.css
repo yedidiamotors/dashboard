@@ -240,3 +240,9 @@
 button.site-sw:hover { border-color: var(--accent); color: var(--text); }
 .site-sw:disabled { opacity: .5; cursor: default; }
 .site-sw.ro { cursor: default; }
+
+/* ---------- אילו פרטים של הרכב מוצגים באתר ---------- */
+.pub-fields { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.pub-fields h4 { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--text-body); }
+.pub-fields .vf-ticks { margin: 4px 0 10px; }
+.pub-fields .pf-count { font-size: 11.5px; color: var(--text-fainter); }
