@@ -136,11 +136,22 @@
         }).join('')
       : '';
 
-    [sEl, mEl].forEach(function (host) {
+    // מה מוצג באתר הציבורי — סינון נפרד (השרת מקבל אותו כסטטוס site_on / site_off)
+    var wEl = document.getElementById('site-filters');
+    var w = f.website;
+    wEl.innerHTML = w
+      ? '<span class="fg-l">באתר הציבורי:</span>' +
+        chip('מוצג באתר · ' + w.on, 'site_on', state.status === 'site_on', 'status') +
+        chip('לא מוצג באתר · ' + w.off, 'site_off', state.status === 'site_off', 'status')
+      : '';
+
+    [sEl, mEl, wEl].forEach(function (host) {
       host.querySelectorAll('.chip').forEach(function (c) {
         c.addEventListener('click', function () {
           var kind = c.getAttribute('data-kind');
-          state[kind] = c.getAttribute('data-val');
+          var val = c.getAttribute('data-val');
+          // לחיצה שנייה על סינון האתר מבטלת אותו
+          state[kind] = (host === wEl && state[kind] === val) ? '' : val;
           load(true);
         });
       });
@@ -189,11 +200,15 @@
         '<div class="cell c-days">' + E(v.days_in_stock) + '</div>' +
         '<div class="price' + (hasPrice ? '' : ' none') + '">' + E(priceTxt) + '</div>' +
         '<div class="status-pill c-status">' + E(v.status_he) + '</div>' +
+        siteCell(v) +
       '</div>';
     }).join('');
 
     host.querySelectorAll('.inv-row').forEach(function (r) {
       r.addEventListener('click', function () { openCard(r.getAttribute('data-ref')); });
+    });
+    host.querySelectorAll('.site-sw[data-id]').forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); toggleSite(b); });
     });
 
     var shown = state.rows.length;
@@ -209,6 +224,74 @@
       state.offset = state.rows.length;
       load(false);
     });
+  }
+
+  /* ---------- סימון "מוצג באתר" מהרשימה ----------
+     השרת מחזיר בכל שורה website { published, by_panel } ו-share (קיים רק לרכב שכבר באתר בפועל),
+     וב-viewer את can_publish. מי שרשאי לוחץ על הסימון; השאר רואים אותו בלבד.
+     הסימון בפאנל גובר על הגיליון ונרשם בלוג (vehicle_publish_set). */
+  function siteCell(v) {
+    var w = v.website;
+    if (!w) return '<div class="c-site"></div>';
+    var on = w.published === true;
+    var live = !!v.share;
+    var waiting = on !== live;
+    var label = on ? 'באתר' : 'לא באתר';
+    var tip = on
+      ? (live ? 'מוצג באתר הציבורי' : 'סומן להצגה — יופיע בעדכון הבא של האתר')
+      : (live ? 'סומן כלא מוצג — ירד בעדכון הבא של האתר' : 'לא מוצג באתר הציבורי');
+    var cls = 'site-sw' + (on ? ' is-on' : '') + (waiting ? ' is-wait' : '');
+    if (state.viewer && state.viewer.can_publish) {
+      return '<div class="c-site"><button type="button" class="' + cls + '" role="switch" aria-checked="' + on +
+        '" data-id="' + E(v.id) + '" title="' + E(tip + '. לחיצה ' + (on ? 'מסירה מהאתר' : 'מציגה באתר') + '.') + '">' +
+        E(label) + '</button></div>';
+    }
+    return '<div class="c-site"><span class="' + cls + ' ro" title="' + E(tip) + '">' + E(label) + '</span></div>';
+  }
+
+  function facetShift(wasOn, isOn) {
+    var fw = state.facets && state.facets.website;
+    if (!fw || wasOn === isOn) return;
+    fw.on += isOn ? 1 : -1;
+    fw.off += isOn ? -1 : 1;
+  }
+
+  // מעדכן שורה ברשימה מתוך כרטיס שהשרת החזיר (אחרי סימון מהרשימה או מכרטיס הרכב)
+  function syncRow(card) {
+    var nv = card && card.vehicle;
+    if (!nv || !nv.id) return;
+    var web = (card.viewer || {}).website || null;
+    var found = false;
+    state.rows = state.rows.map(function (x) {
+      if (x.id !== nv.id) return x;
+      found = true;
+      facetShift(!!(x.website && x.website.published), !!(web && web.published));
+      var merged = {};
+      Object.keys(nv).forEach(function (k) { merged[k] = nv[k]; });
+      merged.website = web;
+      return merged;
+    });
+    if (!found) return;
+    if (state.status === 'site_on' || state.status === 'site_off') load(true);
+    else { renderFilters(); renderRows(); }
+  }
+
+  async function toggleSite(btn) {
+    var id = btn.getAttribute('data-id');
+    var row = state.rows.filter(function (x) { return x.id === id; })[0];
+    if (!row || btn.disabled) return;
+    var want = !(row.website && row.website.published === true);
+    btn.disabled = true; btn.textContent = 'שומר…';
+    var r;
+    try { r = await YM.api('/inventory/publish', { token: session.token, vehicle_id: id, published: want }); }
+    catch (err) { r = { ok: false, message_he: err.message }; }
+    if (r && r.ok === true && r.card && r.card.ok === true) {
+      syncRow(r.card);
+      notice(r.message_he || 'עודכן.', 'ok');
+    } else {
+      renderRows();
+      notice((r && r.message_he) || 'הסימון נכשל.', 'err');
+    }
   }
 
   /* ---------- כרטיס רכב ---------- */
@@ -447,7 +530,7 @@
     YM.share.bind(document.getElementById('card-body'), v.share);
     if (YM.publish) YM.publish.bind(document.getElementById('card-body'), res, {
       token: session.token,
-      showCard: function (r) { document.getElementById('card-body').innerHTML = cardHtml(r); bindCard(r); },
+      showCard: function (r) { document.getElementById('card-body').innerHTML = cardHtml(r); bindCard(r); syncRow(r); },
       error: cardNotice,
       toast: function (x) { notice(x, 'ok'); }
     });

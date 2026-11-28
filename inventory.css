@@ -7,7 +7,7 @@
 
 .inv-grid, .inv-row {
   display: grid;
-  grid-template-columns: 96px 1fr 54px 104px 54px 110px 96px;
+  grid-template-columns: 96px 1fr 54px 104px 54px 110px 96px 78px;
   gap: 10px;
   align-items: center;
 }
@@ -117,13 +117,15 @@
 }
 
 @media (max-width: 1180px) {
-  .inv-grid, .inv-row { grid-template-columns: 84px 1fr 54px 110px 96px; }
+  .inv-grid, .inv-row { grid-template-columns: 84px 1fr 54px 110px 96px 78px; }
   .inv-grid > :nth-child(4), .inv-grid > :nth-child(5),
   .inv-row > .c-loc, .inv-row > .c-days { display: none; }
 }
 @media (max-width: 760px) {
   .inv-grid { display: none; }
-  .inv-row { grid-template-columns: 72px 1fr auto; padding: 12px 16px; }
+  .inv-row { grid-template-columns: 72px 1fr auto auto; padding: 12px 16px; }
+  .inv-row > .price.none { display: none; }
+  .site-sw { min-height: 36px; padding: 6px 10px; }
   .inv-row > .c-year, .inv-row > .c-status { display: none; }
   .inv-row .inv-meta { display: block; }
   .kv { grid-template-columns: 1fr; }
@@ -221,3 +223,20 @@
 .imr-rev { margin-top: 6px; font-size: 12px; }
 .imr-rev summary { cursor: pointer; color: var(--warn); }
 .imr-rev ul { margin: 6px 0 0; padding-inline-start: 18px; }
+
+/* ---------- סימון "מוצג באתר" ברשימת המלאי ---------- */
+.filter-group .fg-l { font-size: 12px; color: var(--text-fainter); align-self: center; margin-inline-end: 2px; }
+.c-site { display: flex; justify-content: flex-start; }
+.site-sw {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  background: none; border: 1px solid var(--border-chip); border-radius: 999px;
+  color: var(--text-fainter); font-size: 12px; font-family: inherit; padding: 4px 10px; cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+.site-sw::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .55; flex: none; }
+.site-sw.is-on { color: var(--ok); border-color: currentColor; }
+.site-sw.is-on::before { opacity: 1; }
+.site-sw.is-wait { border-style: dashed; }
+button.site-sw:hover { border-color: var(--accent); color: var(--text); }
+.site-sw:disabled { opacity: .5; cursor: default; }
+.site-sw.ro { cursor: default; }
