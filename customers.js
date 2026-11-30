@@ -12,6 +12,9 @@
   if (!session) { location.replace(LOGIN_URL); return; }
   var perms = session.permissions || [];
   var can = function (k) { return perms.indexOf(k) > -1; };
+  // הנהלת חשבונות: רואה לקוחות ועסקאות ומנהלת תשלומים, בלי לערוך לקוח, תנאים או סטטוס
+  var VIEW_ONLY = !can('create_customer_deal');
+  if (VIEW_ONLY) document.documentElement.classList.add('view-only');
 
   var state = { rows: [], total: 0, q: '', type: '', archive: '', counts: {}, loading: false, card: null, cardId: null };
   var LEAD_LINK = (function () { try { return new URLSearchParams(location.search).get('lead'); } catch (e) { return null; } })();
@@ -542,7 +545,7 @@
     var vehTxt = v ? E(v.title || (v.make + ' ' + v.model)) + '<small>' + E([v.model_year, v.color, v.status_he, v.vin ? 'VIN ' + v.vin : null].filter(Boolean).join(' · ')) +
       (v.sale_price != null ? ' · מחיר ' + YM.nis(v.sale_price) : '') + '</small>' : 'ללא רכב משויך<small>אפשר לשייך רכב בעריכת העסקה</small>';
     var closed = d.deal_status === 'completed' || d.deal_status === 'cancelled';
-    var mine = viewer && (viewer.role !== 'sales' || viewer.id === d.created_by_staff_id);
+    var mine = !VIEW_ONLY && viewer && (viewer.role !== 'sales' || viewer.id === d.created_by_staff_id);
     var docs = (d.documents || []).filter(function (x) { return x.doc_type !== 'payment_proof' && x.doc_type !== 'final_invoice'; });
     var sec = function (cls, n, title, body) {
       return '<section class="dsec ' + cls + '"><h4 class="dsec-h"><span class="dnum">' + n + '</span>' + title + '</h4><div class="dsec-body">' + body + '</div></section>';
@@ -1371,7 +1374,7 @@
       var id = el.getAttribute('data-id');
       var dl = (res.deals || []).filter(function (x) { return x.id === id; })[0] || {};
       var closed = dl.deal_status === 'completed' || dl.deal_status === 'cancelled';
-      var mine = res.viewer && (res.viewer.role !== 'sales' || res.viewer.id === dl.created_by_staff_id);
+      var mine = !VIEW_ONLY && res.viewer && (res.viewer.role !== 'sales' || res.viewer.id === dl.created_by_staff_id);
       var sel = el.querySelector('.deal-status-sel');
       if (sel) sel.addEventListener('change', async function () {
         var st = sel.value;

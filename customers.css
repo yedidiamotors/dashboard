@@ -691,3 +691,6 @@
 .credit-banner b, .pay-credit b { font-weight: 500; color: var(--ok); display: block; }
 .credit-banner .s, .pay-credit .s { display: block; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .pay-credit { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- צפייה בלבד (הנהלת חשבונות): בלי כפתורי עריכה של לקוח ועסקה ---------- */
+.view-only #new-customer, .view-only .tabs, .view-only .card-tools, .view-only #open-catalog { display: none !important; }
