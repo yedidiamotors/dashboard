@@ -188,7 +188,7 @@
     { label: 'מלאי רכבים', href: 'inventory.html', perm: 'view_vehicle_files' },
     { label: 'הזמנות בדרך',        href: 'orders.html', perm: 'view_vehicle_files', notRoles: ['sales'] },
     { label: 'ספקים ותשלומים',     href: 'suppliers.html', perm: 'manage_supplier_payments', roles: ['admin', 'import_manager'] },
-    { label: 'לקוחות ועסקאות',     href: 'customers.html', perm: 'create_customer_deal' },
+    { label: 'לקוחות ועסקאות',     href: 'customers.html', anyPerm: ['create_customer_deal', 'view_customer_deals'] },
     { label: 'טרייד-אין',          href: 'tradein.html', perm: 'view_trade_in_vehicles' },
     { label: 'משתמשים והרשאות',    href: 'users.html', perm: 'manage_staff_users' },
     { label: 'לוג משתמשים',        href: 'log.html',   perm: 'view_access_log' }
@@ -244,6 +244,7 @@
     var role = s && s.user ? s.user.role : '';
     host.innerHTML = NAV.map(function (n) {
       // roles: גיבוי לסשנים שנפתחו לפני שההרשאה נוספה (רשימת ההרשאות נשמרת בכניסה)
+      if (n.anyPerm && !n.anyPerm.some(function (k) { return perms.indexOf(k) > -1; })) return '';
       if (n.perm && perms.indexOf(n.perm) === -1 && !(n.roles && n.roles.indexOf(role) > -1)) return '';
       if (n.notRoles && n.notRoles.indexOf(role) > -1) return '';
       var active = n.href && n.href === currentHref;
