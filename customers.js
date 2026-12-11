@@ -751,6 +751,13 @@
     try { return await YM.api('/orders/form', payload); } catch (err) { return { ok: false, message_he: err.message }; }
   }
 
+  // קודי דגם מטבלת model_codes — הקוד בטופס נבחר רק מכאן
+  function mcOptions(list, sel) {
+    return '<option value="">— בחירת קוד דגם —</option>' + (list || []).map(function (c) {
+      return '<option value="' + E(c.code) + '"' + (c.code === sel ? ' selected' : '') + '>' + E(c.code) + ' — ' + E(c.label) + (c.make ? ' (' + E(c.make) + ')' : '') + '</option>';
+    }).join('');
+  }
+
   async function openOrderForm(dealId) {
     var wrap = document.createElement('div');
     wrap.className = 'modal ofm-modal';
@@ -791,7 +798,12 @@
       row('אגרת רישוי', L.license_fee ? L.license_fee + ' ₪' : '') + '</div></div>';
 
     h += '<div class="ofm-sec form"><h3>לפני הורדה</h3><div class="ofm-fields">' +
-      '<div class="field"><label for="of-mc">קוד דגם</label><input id="of-mc" dir="ltr" maxlength="30" value="' + E(ed.model_code) + '"></div>' +
+      '<div class="field"><label for="of-mc">קוד דגם <span class="hint">' + (r.model_code_auto ? 'קבוע לדגם' : 'לבחור מהטבלה') + '</span></label>' +
+        '<select id="of-mc" dir="ltr">' + mcOptions(r.model_codes, ed.model_code) + '</select>' +
+        '<button class="ofm-link of-mc-new" type="button">+ קוד חדש לטבלה</button>' +
+        '<div class="ofm-mc-add" hidden><input id="of-mc-code" dir="ltr" maxlength="20" placeholder="קוד, למשל 3961390" inputmode="numeric">' +
+          '<input id="of-mc-label" maxlength="60" placeholder="דגם, למשל Silverado LT" value="' + E(L.model || '') + '">' +
+          '<button class="btn-icon primary of-mc-save" type="button">שמירה</button></div></div>' +
       '<div class="field"><label for="of-rm">חודש רישום</label><select id="of-rm"><option value=""></option>' +
         ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'].map(function (m) {
           return '<option' + (m === ed.registration_month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' +
@@ -825,6 +837,24 @@
       '<button class="btn-ghost of-close" type="button">סגירה</button></div>';
     body.innerHTML = h;
     body.querySelector('.of-close').addEventListener('click', close);
+
+    var mcBox = body.querySelector('.ofm-mc-add');
+    body.querySelector('.of-mc-new').addEventListener('click', function () {
+      mcBox.hidden = !mcBox.hidden;
+      if (!mcBox.hidden) body.querySelector('#of-mc-code').focus();
+    });
+    body.querySelector('.of-mc-save').addEventListener('click', async function () {
+      var b = this, code = body.querySelector('#of-mc-code').value.trim(), label = body.querySelector('#of-mc-label').value.trim();
+      if (!code || !label) { notice('יש למלא קוד ודגם.', 'err'); return; }
+      b.disabled = true;
+      var x = await orderFormCall({ action: 'add_model_code', deal_id: dealId, fields: { new_code: code, new_label: label } });
+      b.disabled = false;
+      if (x.ok === true) {
+        body.querySelector('#of-mc').innerHTML = mcOptions(x.model_codes, (x.editable || {}).model_code || code.toUpperCase());
+        mcBox.hidden = true;
+        notice(x.message_he || 'הקוד נשמר.', 'ok');
+      } else notice(x.message_he || 'שמירת הקוד נכשלה.', 'err');
+    });
 
     // סימון המלצה מוסיף/מסיר את הטקסט מהשדה המתאים
     body.querySelectorAll('.ofm-sug input').forEach(function (cb) {
