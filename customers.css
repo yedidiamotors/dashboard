@@ -694,3 +694,14 @@
 
 /* ---------- צפייה בלבד (הנהלת חשבונות): בלי כפתורי עריכה של לקוח ועסקה ---------- */
 .view-only #new-customer, .view-only .tabs, .view-only .card-tools, .view-only #open-catalog { display: none !important; }
+
+/* רישום על אדם פרטי — מילוי אוטומטי מתעודה מזהה / ידני (11/12/2026) */
+.reg-src { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; }
+.reg-src > label { font-size: 13px; color: var(--text); }
+.reg-src .seg button { min-height: 34px; }
+.reg-src-list { display: grid; gap: 6px; }
+.reg-src-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+.reg-src-opt.is-picked { border-color: var(--accent); background: rgba(0,0,0,.03); }
+.reg-src-opt input { margin-top: 3px; }
+.reg-src-opt .t { font-weight: 500; }
+.reg-src-opt .d { font-size: 12px; color: var(--muted, #777); }

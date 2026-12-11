@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&family=Cinzel:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="customers.css?v=20261130a">
+<link rel="stylesheet" href="customers.css?v=20261211a">
 <link rel="stylesheet" href="mobile.css?v=20261017c">
 </head>
 <body>
@@ -172,6 +172,15 @@
         <label class="check"><input type="radio" name="registration_type" value="company"> על שם חברה אחרת</label>
         <div class="hint" id="reg-customer-line" hidden></div>
       </div>
+      <div class="reg-src" id="reg-src" hidden>
+        <label>איך למלא את פרטי בעל הרישום?</label>
+        <div class="seg small" role="group" aria-label="איך למלא את פרטי בעל הרישום">
+          <button type="button" data-src="auto">מילוי אוטומטי מתעודה מזהה</button>
+          <button type="button" data-src="manual">מילוי ידני</button>
+        </div>
+        <div class="hint" id="reg-src-hint"></div>
+        <div class="reg-src-list" id="reg-src-list" hidden></div>
+      </div>
       <div class="grid2" id="reg-private" hidden>
         <div class="field"><label for="d-eu-name">שם מלא כפי שבתעודת הזהות <span class="req">*</span></label><input id="d-eu-name" name="end_user_name"></div>
         <div class="field"><label for="d-eu-id">ת.ז. <span class="req">*</span></label><input id="d-eu-id" name="end_user_id_number" inputmode="numeric" maxlength="9" dir="ltr"></div>
@@ -307,6 +316,6 @@
 
 <script src="auth.js?v=20261130a"></script>
 <script src="vat.js?v=20261127a"></script>
-<script src="customers.js?v=20261130a"></script>
+<script src="customers.js?v=20261211a"></script>
 </body>
 </html>

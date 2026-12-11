@@ -1666,6 +1666,120 @@
     document.getElementById('reg-hint').textContent = 'הרכב יירשם על שם: ' + who + '. מסמכים שייפתחו ב-checklist: ' + need.join(' · ') + '.';
   }
   dForm.querySelectorAll('input[name="registration_type"]').forEach(function (r) { r.addEventListener('change', syncDealHints); });
+
+  /* ---------- רישום על אדם פרטי: מילוי אוטומטי מתעודה מזהה או ידני (11/12/2026) ---------- */
+  var regSrc = { mode: '', picked: '', filled: null };
+  function idSources() {
+    var card = state.card || {};
+    if (!dealCustomer || !card.customer || card.customer.id !== dealCustomer.id) return { list: [], pending: 0 };
+    var checks = (card.id_checks || []).slice().sort(function (a, b) {
+      return String(b.checked_at || b.created_at || '').localeCompare(String(a.checked_at || a.created_at || ''));
+    });
+    var byKey = {}, out = [], pending = 0;
+    checks.forEach(function (k) {
+      var kind = k.doc_kind || k.expected_kind;
+      if (kind !== 'id_card' && kind !== 'drivers_license') return;
+      if (k.status === 'pending') { pending++; return; }
+      if (k.status === 'error' || k.status === 'unreadable') return;
+      var x = k.extracted || {};
+      var name = (x.full_name_he || [x.first_name_he, x.last_name_he].filter(Boolean).join(' ') || x.full_name_en || '').trim();
+      var idn = String(x.id_number || '').replace(/\D/g, '');
+      if (!name && !idn) return;
+      if (idn && idn.length < 9) idn = ('000000000' + idn).slice(-9);
+      var key = idn || name;
+      var addr = String(x.address || '').trim();
+      var src = byKey[key];
+      if (!src) {
+        src = byKey[key] = { key: key, name: name, id: idn, address: addr, kinds: [], expiry: kind === 'id_card' ? (x.expiry_date || '') : '', when: k.checked_at || k.created_at };
+        out.push(src);
+      } else if (kind === 'id_card') {
+        /* ת.ז עדיפה על רישיון נהיגה לשם, למספר ולכתובת */
+        if (name) src.name = name;
+        if (addr) src.address = addr;
+        if (x.expiry_date && !src.expiry) src.expiry = x.expiry_date;
+      } else {
+        if (!src.name && name) src.name = name;
+        if (!src.address && addr) src.address = addr;
+      }
+      var he = kind === 'id_card' ? 'ת.ז' : 'רישיון נהיגה';
+      if (src.kinds.indexOf(he) < 0) src.kinds.push(he);
+    });
+    return { list: out, pending: pending };
+  }
+  function srcPhone(src) {
+    var c = dealCustomer || {};
+    var cid = String(c.id_number || '').replace(/\D/g, '');
+    return src.id && cid && ('000000000' + cid).slice(-9) === ('000000000' + src.id).slice(-9) && c.phone ? YM.phoneHe(c.phone) : '';
+  }
+  function fillFromSrc(src) {
+    var v = { end_user_name: src.name || '', end_user_id_number: src.id || '', registered_address_p: src.address || '' };
+    var ph = srcPhone(src);
+    if (ph) v.end_user_phone = ph;
+    Object.keys(v).forEach(function (f) { dForm[f].value = v[f]; });
+    if (!ph) dForm.end_user_phone.value = '';
+    regSrc.filled = v; regSrc.picked = src.key;
+    syncDealHints();
+  }
+  function clearAutoFilled() {
+    var v = regSrc.filled;
+    if (!v) return;
+    Object.keys(v).forEach(function (f) { if (dForm[f].value === v[f]) dForm[f].value = ''; });
+    regSrc.filled = null; regSrc.picked = '';
+    syncDealHints();
+  }
+  function srcLine(src) {
+    return E(src.kinds.join(' + ')) + (src.id ? ' · ' + E(src.id) : '') + (src.address ? ' · ' + E(src.address) : ' · <span class="warn-txt">אין כתובת בתעודה</span>') +
+      (src.expiry ? ' · בתוקף עד ' + E(String(src.expiry).split('-').reverse().join('.')) : '');
+  }
+  function renderRegSrc() {
+    var box = document.getElementById('reg-src');
+    var priv = regType() === 'private';
+    box.hidden = !priv;
+    if (!priv) return;
+    var S = idSources(), list = S.list;
+    if (!regSrc.mode) regSrc.mode = list.length ? 'auto' : 'manual';
+    box.querySelectorAll('[data-src]').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-src') === regSrc.mode); });
+    var hint = document.getElementById('reg-src-hint'), lb = document.getElementById('reg-src-list');
+    lb.hidden = true; lb.innerHTML = '';
+    var pend = S.pending ? ' (' + (S.pending === 1 ? 'תעודה אחת עדיין נסרקת' : S.pending + ' תעודות עדיין נסרקות') + ' — אפשר לחזור לכאן בעוד רגע)' : '';
+    if (regSrc.mode === 'manual') {
+      hint.textContent = 'ממלאים את פרטי בעל הרישום ידנית בשדות למטה.';
+      return;
+    }
+    if (!list.length) {
+      hint.innerHTML = '<span class="warn-txt">אין בכרטיס הלקוח תעודה מזהה שנסרקה.</span> העלו צילום ת.ז בכרטיס הלקוח, או עברו למילוי ידני.' + E(pend);
+      return;
+    }
+    if (list.length === 1) {
+      if (regSrc.picked !== list[0].key) fillFromSrc(list[0]);
+      hint.innerHTML = 'מולא מהתעודה: <b>' + E(list[0].name || '—') + '</b> · ' + srcLine(list[0]) + '. אפשר לתקן בשדות למטה.' + E(pend);
+      return;
+    }
+    hint.textContent = 'בכרטיס יש ' + list.length + ' תעודות מזהות — על איזו מהן לרשום את הרכב?' + pend;
+    lb.hidden = false;
+    lb.innerHTML = list.map(function (src) {
+      var on = regSrc.picked === src.key;
+      return '<label class="reg-src-opt' + (on ? ' is-picked' : '') + '"><input type="radio" name="reg_src_pick" value="' + E(src.key) + '"' + (on ? ' checked' : '') + '>' +
+        '<span><span class="t">' + E(src.name || '—') + '</span><br><span class="d">' + srcLine(src) + '</span></span></label>';
+    }).join('');
+    lb.querySelectorAll('input[name="reg_src_pick"]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        var src = list.filter(function (x) { return x.key === r.value; })[0];
+        if (src) { fillFromSrc(src); renderRegSrc(); }
+      });
+    });
+  }
+  document.querySelectorAll('#reg-src [data-src]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var m = b.getAttribute('data-src');
+      if (m === regSrc.mode) return;
+      regSrc.mode = m;
+      if (m === 'manual') clearAutoFilled(); else regSrc.picked = '';
+      renderRegSrc();
+      if (m === 'manual') dForm.end_user_name.focus();
+    });
+  });
+  dForm.querySelectorAll('input[name="registration_type"]').forEach(function (r) { r.addEventListener('change', renderRegSrc); });
   dForm.end_user_name.addEventListener('input', syncDealHints);
   dForm.registered_name.addEventListener('input', syncDealHints);
   dForm.financing_required.addEventListener('change', syncDealHints);
@@ -1697,7 +1811,9 @@
       dForm.financing_required.checked = !!deal.financing_required;
       dForm.financing_on_private_name.checked = !!deal.financing_on_private_name;
     }
+    regSrc = { mode: (deal && deal.end_user_name) ? 'manual' : '', picked: '', filled: null };
     syncDealHints();
+    renderRegSrc();
     vp.loaded = false;
     setPicked(null);
     document.getElementById('veh-list').innerHTML = '';
