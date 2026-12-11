@@ -711,3 +711,8 @@
 .reg-src-opt input { margin-top: 3px; }
 .reg-src-opt .t { font-weight: 500; }
 .reg-src-opt .d { font-size: 12px; color: var(--muted, #777); }
+
+/* חלון הסרת רכב — בחירה: להשאיר את העסקה פתוחה או לבטל */
+.pay-dialog .radio { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text-body); cursor: pointer; margin-top: 6px; font-weight: 400; }
+.pay-dialog .radio input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.rm-explain:empty { display: none; }
