@@ -101,6 +101,49 @@
     });
   }
   function uiConfirm(text, okLabel, danger) { return uiDialog({ text: text, okLabel: okLabel, danger: danger }); }
+  /* בקשת הנחה: סכום + לפני/כולל מע"מ + נימוק */
+  function discountDialog(vatRate) {
+    var rate = Number(vatRate) || 18;
+    return new Promise(function (resolve) {
+      var wrap = document.createElement('div');
+      wrap.className = 'modal ui-dialog';
+      wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true"><form class="form" novalidate>' +
+        '<div class="field"><label for="dr-amt">סכום ההנחה (₪)</label>' +
+        '<input id="dr-amt" inputmode="decimal" dir="ltr" autocomplete="off"></div>' +
+        '<div class="field"><label>הסכום הוא</label><div class="dr-basis">' +
+        '<label><input type="radio" name="dr-basis" value="before_vat" checked> לפני מע"מ</label> ' +
+        '<label><input type="radio" name="dr-basis" value="incl_vat"> כולל מע"מ</label></div>' +
+        '<div class="terms-note dr-calc"></div></div>' +
+        '<div class="field"><label for="dr-why">נימוק</label><textarea id="dr-why" rows="2"></textarea></div>' +
+        '<div class="modal-actions"><button class="btn-primary" type="submit">שליחה לאישור</button>' +
+        '<button class="btn-ghost ui-cancel" type="button">ביטול</button></div></form></div>';
+      document.body.appendChild(wrap);
+      var amt = wrap.querySelector('#dr-amt'), why = wrap.querySelector('#dr-why'), calc = wrap.querySelector('.dr-calc');
+      var basis = function () { return wrap.querySelector('input[name="dr-basis"]:checked').value; };
+      var num = function () { return Number(String(amt.value).replace(/[^0-9.]/g, '')) || 0; };
+      var upd = function () {
+        var n = num();
+        if (!n) { calc.textContent = ''; return; }
+        calc.textContent = basis() === 'before_vat'
+          ? 'כולל מע"מ ' + rate + '%: ' + YM.nis(Math.round(n * (1 + rate / 100) * 100) / 100)
+          : 'לפני מע"מ: ' + YM.nis(Math.round(n / (1 + rate / 100) * 100) / 100);
+      };
+      amt.addEventListener('input', upd);
+      wrap.querySelectorAll('input[name="dr-basis"]').forEach(function (r) { r.addEventListener('change', upd); });
+      var done = function (v) { document.removeEventListener('keydown', onKey, true); wrap.remove(); resolve(v); };
+      var onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+      document.addEventListener('keydown', onKey, true);
+      wrap.querySelector('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!num()) { notice('חסר סכום הנחה.', 'err'); amt.focus(); return; }
+        if (!why.value.trim()) { notice('בקשת הנחה מחייבת נימוק.', 'err'); why.focus(); return; }
+        done({ amount: num(), vat_basis: basis(), reason: why.value.trim() });
+      });
+      wrap.querySelector('.ui-cancel').addEventListener('click', function () { done(null); });
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) done(null); });
+      amt.focus();
+    });
+  }
 
   load(true);
 
@@ -790,7 +833,8 @@
       row('יירשם על שם', [L.registered_name, L.registered_id ? L.registered_id_label + ' ' + L.registered_id : ''].filter(Boolean).join(' · ')) +
       row('רכב', [L.make, L.model].filter(Boolean).join(' ')) + row('שילדה', L.vin) +
       row('צבע חוץ / פנים', [L.color_ext, L.color_int].filter(Boolean).join(' / ')) +
-      row('מחיר לפני מע"מ', L.price_ex_vat ? L.price_ex_vat + ' ₪' : '') +
+      row('מחיר מלא לפני מע"מ', L.list_price_ex_vat ? L.list_price_ex_vat + ' ₪' : '') +
+      row('מחיר מבוקש לפני מע"מ', L.price_ex_vat ? L.price_ex_vat + ' ₪' : '') +
       row('דמי חיבור מערכת איתור', L.tracker_connection_fee ? L.tracker_connection_fee + ' ₪' : '') +
       row('אגרת רישוי', L.license_fee ? L.license_fee + ' ₪' : '') + '</div></div>';
 
@@ -1131,8 +1175,10 @@
     if (r) {
       h += '<div class="disc-req">' +
         (r.approved_at
-          ? 'אושרה הנחה של ' + E(YM.nis(r.approved_amount)) + (r.approved_by ? ' · ' + E(r.approved_by) : '')
-          : 'ממתין לאישור מנהל הרכש: הנחה של ' + E(YM.nis(r.amount))) +
+          ? 'אושרה הנחה של ' + E(YM.nis(r.approved_amount)) + ' כולל מע"מ' + (r.approved_by ? ' · ' + E(r.approved_by) : '')
+          : 'ממתין לאישור: הנחה של ' + E(r.vat_basis === 'before_vat' && r.input_amount != null
+              ? YM.nis(r.input_amount) + ' לפני מע"מ (' + YM.nis(r.amount) + ' כולל מע"מ)'
+              : YM.nis(r.amount) + ' כולל מע"מ')) +
         '<span class="s">' + E(r.reason || '') + (r.note ? ' · ' + E(r.note) : '') + '</span>' +
         (card.can_set_price && !r.approved_at
           ? '<span class="disc-acts">' +
@@ -1436,11 +1482,10 @@
       });
       var ask = el.querySelector('.disc-ask');
       if (ask) ask.addEventListener('click', async function () {
-        var amt = await uiPrompt('איזו הנחה לבקש? (₪)');
-        if (amt === null || !String(amt).trim()) return;
-        var why = await uiPrompt('נימוק לבקשה:');
-        if (why === null || !String(why).trim()) return;
-        var r = await YM.api('/deal/discount/request', { token: session.token, deal_id: id, amount: amt, reason: why });
+        var dealObj = ((state.card || {}).deals || []).filter(function (x) { return x.id === id; })[0] || {};
+        var req = await discountDialog(((dealObj.terms || {}).vat_rate) || 18);
+        if (!req) return;
+        var r = await YM.api('/deal/discount/request', { token: session.token, deal_id: id, amount: req.amount, vat_basis: req.vat_basis, reason: req.reason });
         notice(r.message_he || (r.ok ? 'נשלח.' : 'הבקשה נכשלה.'), r.ok ? 'ok' : 'err');
         if (r.ok) openCard(state.cardId);
       });
