@@ -1137,11 +1137,23 @@
     });
   }
 
+  /* מחירון לוי יצחק וקוד דגם של רכב — לבוחר הרכב ולתנאי העסקה */
+  function leviLine(code, price, list) {
+    var parts = [];
+    if (list != null) parts.push('מחירון ידידיה ' + YM.nis(list));
+    parts.push('לוי יצחק ' + (price != null ? YM.nis(price) : '—'));
+    parts.push('קוד דגם ' + (code || '—'));
+    return parts.join(' · ');
+  }
+
   /* ---------- תנאים מסחריים והסכם מכירה ---------- */
   function termsHtml(d, mine, closed) {
     var t = d.terms || {}, b = t.breakdown || {};
     var has = t.sale_price != null;
-    var rows = has ? [
+    var veh = d.vehicle || {};
+    var levi = veh.levi_yitzhak_code || veh.levi_yitzhak_price != null
+      ? [['מחירון לוי יצחק', (veh.levi_yitzhak_price != null ? YM.nis(veh.levi_yitzhak_price) : '—') + ' · קוד ' + (veh.levi_yitzhak_code || '—')]] : [];
+    var rows = has ? levi.concat([
       t.list_price != null && t.discount ? ['מחיר מחירון', YM.nis(t.list_price)] : null,
       t.discount ? ['הנחה', YM.nis(t.discount) + (t.discount_by ? ' · ' + t.discount_by : '')] : null,
       ['מחיר מכירה', YM.nis(b.total) + ' (כולל מע"מ ' + (t.vat_rate || 18) + '%)'],
@@ -1151,11 +1163,14 @@
       t.financing_amount ? ['מימון', YM.nis(t.financing_amount)] : null,
       state.pay && state.pay[d.id] ? null : ['יתרה לתשלום', YM.nis(b.balance)],
       ['מועד מסירה משוער', t.expected_delivery_date ? fmtDate(t.expected_delivery_date) : '—']
-    ].filter(Boolean) : [];
+    ]).filter(Boolean) : levi;
 
     return '<div class="terms">' +
       '<div class="cl-head"><span>תנאים מסחריים' + (t.locked ? ' · נעולים (ההסכם נחתם)' : '') + '</span>' +
         (mine && !closed ? '<button class="btn-icon terms-edit" type="button">' + (has ? 'עריכה' : 'הזנת תנאים') + '</button>' : '') + '</div>' +
+      (!has && rows.length ? '<div class="terms-grid">' + rows.map(function (r) {
+          return '<div><span class="k">' + E(r[0]) + '</span><span class="v">' + E(r[1]) + '</span></div>';
+        }).join('') + '</div>' : '') +
       (has ? '<div class="terms-grid">' + rows.map(function (r) {
           return '<div><span class="k">' + E(r[0]) + '</span><span class="v">' + E(r[1]) + '</span></div>';
         }).join('') + '</div>' +
@@ -1228,7 +1243,8 @@
     var t = d.terms || {};
     tForm.reset(); tForm.deal_id.value = d.id;
     document.getElementById('terms-line').textContent =
-      (d.vehicle ? d.vehicle.title + ' · VIN ' + (d.vehicle.vin || '—') : 'ללא רכב משויך');
+      (d.vehicle ? d.vehicle.title + ' · VIN ' + (d.vehicle.vin || '—') + ' · ' +
+        leviLine(d.vehicle.levi_yitzhak_code, d.vehicle.levi_yitzhak_price, d.vehicle.list_price) : 'ללא רכב משויך');
     tForm.sale_price.value = t.sale_price != null ? t.sale_price : '';
     tForm.down_payment.value = t.down_payment != null ? t.down_payment : '';
     tForm.trade_in_credit.value = t.trade_in_credit != null ? t.trade_in_credit : '';
@@ -1940,7 +1956,7 @@
     vp.all = (r.vehicles || []).map(function (v) {
       // איחוד כתיב יצרן מהגיליון, כדי שלא ייווצרו שני צ'יפים לאותו יצרן
       v.make = ({ 'LAND': 'LAND ROVER', 'MERCEDES-BENZ': 'MERCEDES' })[v.make] || v.make;
-      v._hay = [v.title, v.trim, v.model_year, v.color, v.vin, v.location, v.order_number, v.stock_lot_number,
+      v._hay = [v.title, v.trim, v.model_year, v.levi_code, v.color, v.vin, v.location, v.order_number, v.stock_lot_number,
         v.taken && v.taken.customer_name, v.taken && v.taken.order_number, v.requested && v.requested.customer_name]
         .filter(Boolean).join(' ').toLowerCase();
       return v;
@@ -2029,7 +2045,8 @@
           extra = '<div class="taken-line"><span class="tag-req">' + (v.mode === 'presale' ? 'פריסייל — מנהל מכירות בלבד' : 'אין הרשאה לשיוך') + '</span></div>';
         }
         return '<div class="' + cls + '" data-id="' + E(v.id) + '"' + (v.taken && !(v.taken.kind === 'sheet' && v.taken.can_take) ? ' aria-disabled="true"' : ' tabindex="0" role="button"') + '>' +
-          '<div><div class="t">' + E(v.title || '—') + '</div><div class="s">' + E(sub) + '</div>' + extra + '</div>' + tags + '</div>';
+          '<div><div class="t">' + E(v.title || '—') + '</div><div class="s">' + E(sub) + '</div>' +
+          '<div class="s pick-price">' + E(leviLine(v.levi_code, v.levi_price, v.list_price)) + '</div>' + extra + '</div>' + tags + '</div>';
       }).join('');
     host.querySelectorAll('.pick[data-id]').forEach(function (p) {
       async function choose() {
