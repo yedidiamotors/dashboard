@@ -694,3 +694,58 @@
 
 /* ---------- צפייה בלבד (הנהלת חשבונות): בלי כפתורי עריכה של לקוח ועסקה ---------- */
 .view-only #new-customer, .view-only .tabs, .view-only .card-tools, .view-only #open-catalog { display: none !important; }
+
+/* ============================================================
+   פתיחת הזמנה / רכב ורישום — דף מלא ברוחב המסך, שלושה סקשנים (11/12)
+   ============================================================ */
+#deal-modal { padding: 0; align-items: stretch; background: var(--bg); }
+#deal-modal > .modal-box.wide {
+  max-width: none; width: 100%; min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0;
+  background: var(--bg); padding: 28px clamp(16px, 3.2vw, 56px) 0;
+}
+#deal-modal .modal-x {
+  position: fixed; top: 16px; inset-inline-end: clamp(12px, 2.4vw, 40px); width: 44px; height: 44px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--surface-raised); border: 1px solid var(--border); z-index: 70;
+}
+#deal-modal h2, #deal-form { max-width: 1640px; margin-inline: auto; }
+#deal-modal h2 { font-size: 28px; margin-bottom: 4px; padding-inline-end: 60px; }
+#deal-form > .sub { font-size: 14.5px; color: var(--text-dim); }
+.nd-cols {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); grid-template-rows: auto 1fr; gap: 18px; align-items: start;
+}
+.nd-reg { grid-column: 1; grid-row: 1; }
+.nd-price { grid-column: 1; grid-row: 2; }
+.nd-veh { grid-column: 2; grid-row: 1 / span 2; }
+.nd-sec {
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-card);
+  padding: 0 0 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: hidden;
+}
+.nd-sec > :not(.nd-h) { margin-inline: 18px; }
+.nd-h {
+  margin: 0; display: flex; align-items: center; gap: 10px; padding: 13px 18px;
+  font-size: 16px; font-weight: 500; color: var(--text); background: var(--surface-thead); border-bottom: 1px solid var(--border);
+}
+.nd-sec .reg-box { border: 0; padding: 0; }
+.nd-sec .reg-box > label:first-child { font-size: 14.5px; }
+.nd-sec .hint { font-size: 12.5px; color: var(--text-dim); }
+.nd-veh .picker-list { max-height: min(62vh, 640px); }
+.nd-veh .pick { padding: 11px 14px; font-size: 14px; }
+.nd-veh .pick .s { font-size: 12.5px; }
+.nd-actions {
+  position: sticky; bottom: 0; z-index: 5; margin: 18px calc(-1 * clamp(16px, 3.2vw, 56px)) 0;
+  padding: 14px clamp(16px, 3.2vw, 56px); background: var(--bg); border-top: 1px solid var(--border);
+}
+@media (max-width: 1100px) {
+  .nd-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .nd-reg, .nd-price, .nd-veh { grid-column: 1; grid-row: auto; }
+  .nd-veh { order: 2; } .nd-reg { order: 1; } .nd-price { order: 3; }
+  .nd-veh .picker-list { max-height: 50vh; }
+}
+@media (max-width: 760px) {
+  #deal-modal > .modal-box.wide { padding: 58px 12px 0; }
+  #deal-modal h2 { font-size: 20px; }
+  .nd-sec > :not(.nd-h) { margin-inline: 12px; }
+  .nd-h { padding: 11px 12px; font-size: 15px; }
+  .nd-actions { margin-inline: -12px; padding: 12px; }
+}

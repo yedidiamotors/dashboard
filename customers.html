@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&family=Cinzel:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="customers.css?v=20261130a">
+<link rel="stylesheet" href="customers.css?v=20261211a">
 <link rel="stylesheet" href="mobile.css?v=20261017c">
 </head>
 <body>
@@ -164,6 +164,9 @@
       <input type="hidden" name="customer_id">
       <div class="sub" id="deal-customer-line"></div>
 
+      <div class="nd-cols">
+      <section class="nd-sec nd-reg">
+      <h3 class="nd-h"><span class="dnum">1</span>רישום הרכב ברישיון</h3>
       <div class="field reg-box">
         <label>על שם מי יירשם הרכב ברישיון? <span class="req">*</span></label>
         <div class="hint">אנחנו מוציאים את רישיון הרכב — מה שנקבע כאן הוא מה שייכתב ברישיון ובהסכם.</div>
@@ -184,9 +187,11 @@
         <div class="field"><label for="d-reg-addr-c">כתובת החברה לרישום <span class="req">*</span></label><input id="d-reg-addr-c" name="registered_address_c" placeholder="רחוב, מספר, עיר"></div>
         <div class="field"><label for="d-reg-phone">טלפון החברה</label><input id="d-reg-phone" name="registered_phone" inputmode="tel" dir="ltr"></div>
       </div>
+      </section>
 
+      <section class="nd-sec nd-veh">
+      <h3 class="nd-h"><span class="dnum">2</span>רכב לשיוך</h3>
       <div class="field">
-        <label>רכב לשיוך</label>
         <div class="picker">
           <input id="veh-q" type="search" placeholder="חיפוש רכב: דגם, VIN, צבע, לקוח…" autocomplete="off">
           <div class="veh-chips" id="veh-chips"></div>
@@ -196,7 +201,10 @@
         </div>
         <div class="hint" id="veh-hint">רכב במלאי בארץ → שיוך רשמי. רכב בדרך (אחרי שהמכולה יצאה) → פריסייל, למנהל מכירות. רכב שעוד לא יצא → סימון "מבוקש" בלבד.</div>
       </div>
+      </section>
 
+      <section class="nd-sec nd-price">
+      <h3 class="nd-h"><span class="dnum">3</span>מחיר ומימון</h3>
       <div class="grid2">
         <div class="field"><label for="d-price">מחיר מכירה ללקוח כולל מע"מ (₪)</label><input id="d-price" name="sale_price" inputmode="numeric" dir="ltr"></div>
       </div>
@@ -206,8 +214,10 @@
         <label class="check" id="fin-private-wrap" hidden><input type="checkbox" name="financing_on_private_name"> המימון על שם אדם פרטי (נדרשים ת.ז שני צדדים, רישיון, ספח ופרטי אשראי לבדיקת דוח)</label>
       </div>
       <div class="hint" id="reg-hint"></div>
+      </section>
+      </div>
 
-      <div class="modal-actions">
+      <div class="modal-actions nd-actions">
         <button class="btn-primary" type="submit" id="deal-save">פתיחת עסקה</button>
         <button class="btn-ghost" type="button" data-close="deal-modal">ביטול</button>
       </div>
