@@ -507,8 +507,11 @@
 
     h += '<div class="sect"><h3>מסמכי לקוח קבועים</h3>' +
       (docs.length ? '<div class="docs">' + docs.map(function (x) {
-        return '<span class="doc' + (x.expired ? ' expired' : '') + '">' + (x.drive_url ? '<a href="' + E(x.drive_url) + '" target="_blank" rel="noopener">' + E(x.doc_type_he) + '</a>' : E(x.doc_type_he)) +
-          (x.expires_at ? (x.expired ? ' · פג תוקף ' : ' · בתוקף עד ') + E(x.expires_at) : '') + '</span>';
+        var del = canDeleteIdDoc(x, docs, res.id_checks || []);
+        return '<span class="doc' + (x.expired ? ' expired' : '') + (del ? ' deletable' : '') + '">' + (x.drive_url ? '<a href="' + E(x.drive_url) + '" target="_blank" rel="noopener">' + E(x.doc_type_he) + '</a>' : E(x.doc_type_he)) +
+          (x.expires_at ? (x.expired ? ' · פג תוקף ' : ' · בתוקף עד ') + E(x.expires_at) : '') +
+          (del && x.created_at ? ' · הועלתה ' + fmtDT(x.created_at) : '') +
+          (del ? '<button type="button" class="doc-del" data-doc="' + E(x.id) + '" data-label="' + E(x.doc_type_he) + '" title="מחיקת התעודה" aria-label="מחיקת ' + E(x.doc_type_he) + '">🗑</button>' : '') + '</span>';
       }).join('') + '</div>' : '<div class="empty small">אין מסמכים קבועים עדיין.</div>') +
       (can('manage_customer_documents')
         ? '<div class="actions" style="margin-top:8px"><select class="small" id="cdoc-type">' + CUST_DOCS.map(function (x) {
@@ -1276,9 +1279,44 @@
         (rows ? '<div class="idchk-rows">' + rows + '</div>' : '') + flagsHtml(k.flags) +
         '<div class="idchk-acts">' + tsel +
           (rows && mis.some(function (m) { return m.doc; }) ? '<button class="btn-icon primary idchk-apply" type="button">עדכון הפרטים שסומנו לכרטיס</button>' : '') +
-          '<button class="btn-icon idchk-ignore" type="button">הפרטים בכרטיס נכונים</button></div></div>';
+          '<button class="btn-icon idchk-ignore" type="button">הפרטים בכרטיס נכונים</button>' +
+          (k.source === 'customer_document' && k.document_id && can('manage_customer_documents') &&
+           ID_DOC_TYPES.indexOf(k.expected_kind || k.doc_kind) > -1
+            ? '<button class="btn-icon danger doc-del" type="button" data-doc="' + E(k.document_id) + '" data-label="' + E(k.kind_he || 'תעודה') + '">מחיקת התעודה</button>' : '') +
+          '</div></div>';
     });
     return h + '</div>';
+  }
+  // מחיקת תעודה מזהה: רק כשיש יותר מאחת מאותו סוג, או שהסריקה מצאה בה אי-התאמה / לא הצליחה לקרוא (השרת בודק שוב)
+  var ID_DOC_TYPES = ['id_card', 'drivers_license', 'company_registration'];
+  function idDocBadCheck(docId, checks) {
+    return checks.some(function (k) {
+      return k.source === 'customer_document' && k.document_id === docId && !k.resolved &&
+        (k.status === 'mismatch' || k.status === 'unreadable' || k.status === 'error');
+    });
+  }
+  function canDeleteIdDoc(x, docs, checks) {
+    if (!can('manage_customer_documents') || ID_DOC_TYPES.indexOf(x.doc_type) === -1) return false;
+    var same = docs.filter(function (o) { return o.doc_type === x.doc_type; }).length;
+    return same > 1 || idDocBadCheck(x.id, checks);
+  }
+  async function deleteIdDoc(docId, label) {
+    if (!confirm('למחוק את ה' + (label || 'תעודה') + ' מתיק הלקוח?\nהקובץ יישאר ב-Drive, והמחיקה נרשמת בלוג.')) return;
+    var r;
+    try { r = await YM.api('/id-check/resolve', { token: session.token, action: 'delete_document', document_id: docId }); }
+    catch (err) { r = { ok: false, message_he: err.message }; }
+    notice(r.message_he || (r.ok ? 'נמחק.' : 'המחיקה נכשלה.'), r.ok ? 'ok' : 'err');
+    if (r.ok) { openCard(state.cardId); load(false); }
+  }
+  function bindDocDeletes(root) {
+    (root || document).querySelectorAll('.doc-del').forEach(function (b) {
+      if (b._bound) return; b._bound = true;
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        b.disabled = true;
+        deleteIdDoc(b.getAttribute('data-doc'), b.getAttribute('data-label')).finally(function () { b.disabled = false; });
+      });
+    });
   }
   function flagsHtml(flags) {
     if (!flags || !flags.length) return '';
@@ -1287,6 +1325,7 @@
   function bindIdChecks() {
     var sect = document.getElementById('idchk-sect');
     if (!sect) return;
+    bindDocDeletes(sect);
     sect.querySelectorAll('.idchk-item.warn').forEach(function (el) {
       var id = el.getAttribute('data-check');
       var ap = el.querySelector('.idchk-apply');
@@ -1337,6 +1376,7 @@
 
   function bindCard(res) {
     bindIdChecks();
+    bindDocDeletes(document.getElementById('card-body'));
     var body = document.getElementById('card-body');
     var cdocUp = document.getElementById('cdoc-up');
     if (cdocUp) cdocUp.addEventListener('click', function () {
