@@ -2036,8 +2036,9 @@
     try { r = await YM.api('/deals/save', { token: session.token, deal: payload }); }
     catch (err) { r = { ok: false, message_he: err.message }; }
     btn.disabled = false; btn.textContent = dealEditId ? 'שמירה' : (dealOrderId ? 'הוספה להזמנה' : 'פתיחת הזמנה');
-    notice(r.message_he || (r.ok ? 'נשמר.' : 'השמירה נכשלה.'), r.ok ? 'ok' : 'err');
+    var msg = r.message_he || (r.ok ? 'נשמר.' : 'השמירה נכשלה.');
     if (r.ok) { hide('deal-modal'); await load(false); openCard(dForm.customer_id.value); }
+    notice(msg, r.ok && !r.price_warning ? 'ok' : 'err');
   });
 
   /* ---------- checklist רישוי ומסירה ---------- */
