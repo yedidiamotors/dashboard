@@ -164,6 +164,21 @@
       E(label) + '</button>';
   }
 
+  /* קוביית הפתיחה של השורה: התמונה הראשית של הרכב (מתמונות האתר) אם יש,
+     ואחרת היצרן ו-6 התווים האחרונים של השלדה באותיות גדולות וקריאות. */
+  function thumbCell(v) {
+    var tail = E(v.vin_tail || '—');
+    if (v.thumb_url) {
+      return '<div class="thumb has-img">' +
+        '<img src="' + E(v.thumb_url) + '" alt="' + E(v.title || 'תמונת רכב') + '" loading="lazy" decoding="async"' +
+        ' onerror="this.parentNode.classList.remove(\'has-img\');this.remove()">' +
+        '<span class="vin-tag ltr">' + tail + '</span></div>';
+    }
+    return '<div class="thumb no-img">' +
+      (v.make ? '<b class="mk">' + E(String(v.make).toUpperCase()) + '</b>' : '') +
+      '<span class="vin-tag ltr">' + tail + '</span></div>';
+  }
+
   function renderRows() {
     var host = document.getElementById('rows');
     if (!state.rows.length) {
@@ -189,7 +204,7 @@
       var meta = [v.model_year, v.color, v.location,
                   v.days_in_stock + ' ימים', v.status_he].filter(Boolean).join(' · ');
       return '<div class="inv-row" data-ref="' + E(v.vin || v.id) + '">' +
-        '<div class="thumb"><span>' + E(v.vin_tail || '—') + '</span></div>' +
+        thumbCell(v) +
         '<div class="names">' +
           '<div class="model">' + E(v.title || '—') + fcFlag(v) + '</div>' +
           '<div class="trim">' + E(v.trim || v.color || '—') + '</div>' +
