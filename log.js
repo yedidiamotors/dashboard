@@ -34,8 +34,9 @@
     state.loading = false;
 
     if (res.ok !== true) {
-      if (res.__status === 401 || ['INVALID_TOKEN','SESSION_EXPIRED','USER_INACTIVE',
-                                   'SESSION_INVALID'].indexOf(res.error) > -1) {
+      // רק טוקן לא תקף מנתק. "אין הרשאה" (גם הוא חוזר כ-401) מציג הודעה ולא מוחק את הכניסה.
+      if (['INVALID_TOKEN','SESSION_EXPIRED','USER_INACTIVE',
+           'SESSION_INVALID'].indexOf(res.error) > -1) {
         YM.clearSession(); location.replace('login.html'); return;
       }
       bootError(res.message_he || 'טעינת הלוג נכשלה.');
