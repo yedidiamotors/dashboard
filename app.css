@@ -510,3 +510,10 @@ a.alert-link:hover .t { color: var(--accent-soft); }
 .team-list .list-row { cursor: pointer; }
 .team-list .list-row:hover { background: var(--hover-row); }
 .team-list .list-row.me .t { color: var(--accent-soft); }
+
+/* מה מעניין באתר (11/12/2026) */
+.int-tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.int-tabs button { font: inherit; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; cursor: pointer;
+  background: none; border: 1px solid var(--border); color: var(--text-faint); }
+.int-tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
+.int-sub { font-size: 12px; color: var(--text-fainter); margin: 16px 0 8px; }
