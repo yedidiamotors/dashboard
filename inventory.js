@@ -759,9 +759,13 @@
       kv('התנעה מרחוק', boolHe(feat.remote_start))
     ]);
 
+    var leviSrc = v.levi_yitzhak_price == null ? (v.levi_yitzhak_code ? 'אין מחיר במחירון לקוד ולשנה האלה' : null)
+      : v.levi_price_month ? 'מחירון ' + String(v.levi_price_month).split('-').reverse().join('/')
+      : v.levi_price_locked ? 'הוזן ידנית בכרטיס' : 'הוזן ידנית';
     h += section('מחירון לוי יצחק', [
-      kv('קוד', v.levi_yitzhak_code),
-      kv('מחיר', v.levi_yitzhak_price != null ? YM.nis(v.levi_yitzhak_price) : null, 'money')
+      kv('קוד דגם', v.levi_yitzhak_code || 'לא שויך קוד דגם'),
+      kv('מחיר', v.levi_yitzhak_price != null ? YM.nis(v.levi_yitzhak_price) : null, 'money'),
+      kv('מקור המחיר', leviSrc)
     ]);
 
     h += section('הערות', [

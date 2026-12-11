@@ -736,3 +736,4 @@
   border: 1px solid var(--border-input); border-radius: 6px;
 }
 .inst input.small[type="text"]::placeholder { color: var(--text-fainter); }
+.pick .pick-price { color: var(--text-dim); unicode-bidi: plaintext; font-variant-numeric: tabular-nums; }

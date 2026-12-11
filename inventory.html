@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&family=Cinzel:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css?v=20261023f">
 <link rel="stylesheet" href="photos.css?v=20261022c">
-<link rel="stylesheet" href="inventory.css?v=20261211b">
+<link rel="stylesheet" href="inventory.css?v=20261211c">
 <link rel="stylesheet" href="mobile.css?v=20261022c">
 </head>
 <body>
@@ -47,6 +47,7 @@
           <input id="search" type="search" placeholder="VIN, דגם, צבע, מיקום או מספר הזמנה"
                  aria-label="חיפוש במלאי">
         </div>
+        <button class="btn-ghost" type="button" id="levi-open" hidden>מחירון לוי יצחק</button>
         <button class="btn-primary" type="button" id="new-vehicle" hidden>רכב חדש</button>
         <div class="avatar" id="avatar">—</div>
       </div>
@@ -81,6 +82,16 @@
   </div>
 </div>
 
+<!-- מחירון לוי יצחק לפי קוד דגם -->
+<div class="modal" id="levi-modal" hidden>
+  <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="levi-title">
+    <button class="modal-x" type="button" data-close="levi-modal" aria-label="סגירה">×</button>
+    <h2 id="levi-title">מחירון לוי יצחק לפי קוד דגם</h2>
+    <div id="levi-msg"></div>
+    <div id="levi-body"><div class="empty">טוען…</div></div>
+  </div>
+</div>
+
 <input type="file" id="file-input" hidden accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.doc,.docx,.xlsx">
 <input type="file" id="photo-input" hidden multiple accept="image/*">
 
@@ -89,6 +100,7 @@
 <script src="share.js?v=20261022c"></script>
 <script src="vehicle-form.js?v=20261022c"></script>
 <script src="publish.js?v=20261128a"></script>
-<script src="inventory.js?v=20261211b"></script>
+<script src="inventory.js?v=20261211c"></script>
+<script src="levi.js?v=20261211a"></script>
 </body>
 </html>
