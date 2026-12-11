@@ -765,3 +765,67 @@
   .nd-h { padding: 11px 12px; font-size: 15px; }
   .nd-actions { margin-inline: -12px; padding: 12px; }
 }
+
+/* ============================================================
+   שאר החלונות במסך הלקוחות — דף מלא ברוחב המסך (11/12)
+   לקוח חדש / עריכה · תנאים מסחריים · קטלוג · תצוגת הסכם · טופס הזמנה
+   ============================================================ */
+#customer-modal, #terms-modal, #catalog-modal, #apv-modal, .modal.ofm-modal { padding: 0; align-items: stretch; background: var(--bg); }
+#customer-modal > .modal-box, #terms-modal > .modal-box, #catalog-modal > .modal-box, #apv-modal > .modal-box, .modal.ofm-modal > .modal-box {
+  max-width: none; width: 100%; min-height: 100vh; min-height: 100dvh; max-height: none; overflow: visible;
+  border: 0; border-radius: 0; background: var(--bg); padding: 28px clamp(16px, 3.2vw, 56px) 40px;
+}
+#customer-modal .modal-x, #terms-modal .modal-x, #catalog-modal .modal-x, #apv-modal .modal-x, .modal.ofm-modal .modal-x {
+  position: fixed; top: 16px; inset-inline-end: clamp(12px, 2.4vw, 40px); width: 44px; height: 44px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--surface-raised); border: 1px solid var(--border); z-index: 70;
+}
+#customer-modal .modal-box > *:not(.modal-x), #terms-modal .modal-box > *:not(.modal-x), #catalog-modal .modal-box > *:not(.modal-x),
+#apv-modal .modal-box > *:not(.modal-x), .modal.ofm-modal .modal-box > *:not(.modal-x) { max-width: 1400px; margin-inline: auto; }
+#customer-modal h2, #terms-modal h2, #catalog-modal h2, #apv-modal h2, .modal.ofm-modal h2 { font-size: 28px; padding-inline-end: 60px; }
+/* כרטיס אחד שמחזיק את הטופס, כמו הסקשנים בכרטיס הלקוח */
+#customer-form, #terms-form, .modal.ofm-modal .ofm-body {
+  background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px;
+}
+
+/* לקוח חדש / עריכה: שלושה טורים */
+#customer-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+#customer-form > .field:first-of-type, #customer-form > .sub-head, #customer-form > #dup-box,
+#customer-form > .hint, #customer-form > .modal-actions { grid-column: 1 / -1; }
+#customer-form > .sub-head { margin: 8px 0 0; padding-top: 14px; border-top: 1px solid var(--border-soft); font-size: 13px; }
+
+/* תנאים מסחריים: שלושה טורים לסכומים */
+#terms-form .grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; }
+#terms-form > .field { max-width: none; }
+
+/* קטלוג: הרשימה והטופס זה לצד זה */
+#catalog-modal .modal-box {
+  display: grid; grid-template-columns: minmax(0, 860px) minmax(320px, 520px); justify-content: center; gap: 0 24px; align-content: start;
+}
+#catalog-modal .modal-box > h2:not(.modal-x), #catalog-modal .modal-box > .hint:not(.modal-x) { grid-column: 1 / -1; width: 100%; max-width: none; }
+#catalog-modal .modal-box > #catalog-rows:not(.modal-x), #catalog-modal .modal-box > #catalog-form:not(.modal-x) { max-width: none; margin-inline: 0; }
+#catalog-rows, #catalog-form { background: var(--surface-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; min-width: 0; }
+#catalog-form.cat-form { margin-top: 0; border-top: 1px solid var(--border); align-self: start; position: sticky; top: 16px; }
+#catalog-form .grid2 { grid-template-columns: minmax(0, 1fr); }
+
+/* תצוגת ההסכם: דף נייר במרכז */
+#apv-modal .agr-preview-scroll { max-height: none; max-width: 900px; margin-inline: auto; padding: 36px 40px; }
+
+/* שליחת הזמנה ללקוח: חלון בחירה רחב יותר */
+#send-modal > .modal-box { max-width: 760px; padding: 28px 32px; }
+#send-modal .form .check { font-size: 15px; padding: 6px 0; }
+
+@media (max-width: 1100px) {
+  #customer-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #terms-form .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #catalog-modal .modal-box { grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+  #catalog-form.cat-form { position: static; margin-top: 16px; }
+}
+@media (max-width: 760px) {
+  #customer-modal > .modal-box, #terms-modal > .modal-box, #catalog-modal > .modal-box, #apv-modal > .modal-box, .modal.ofm-modal > .modal-box { padding: 58px 12px 28px; }
+  #customer-modal h2, #terms-modal h2, #catalog-modal h2, #apv-modal h2, .modal.ofm-modal h2 { font-size: 20px; }
+  #customer-form, #terms-form, .modal.ofm-modal .ofm-body { padding: 14px 12px; }
+  #customer-form, #terms-form .grid2 { grid-template-columns: minmax(0, 1fr); }
+  #apv-modal .agr-preview-scroll { padding: 20px 16px; }
+  #send-modal > .modal-box { padding: 58px 16px 28px; }
+}
