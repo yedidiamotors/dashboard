@@ -7,7 +7,7 @@
   'use strict';
 
   var E = YM.escapeHtml;
-  var state = { rows: [], total: 0, offset: 0, q: '', make: '', status: '',
+  var state = { rows: [], total: 0, offset: 0, q: '', make: '', status: '', color: '',
                 facets: null, viewer: null, loading: false };
   var PAGE = 50;
 
@@ -30,7 +30,7 @@
     try {
       res = await YM.api('/inventory/list', {
         token: session.token, q: state.q, make: state.make,
-        status: state.status, limit: PAGE, offset: state.offset
+        status: state.status, color: state.color, limit: PAGE, offset: state.offset
       });
     } catch (err) {
       state.loading = false;
@@ -136,6 +136,15 @@
         }).join('')
       : '';
 
+    // צבע — הצבע החיצוני בלבד ("לבן / שחור" נספר כ"לבן"), כמו בבוחר הרכב בהזמנה
+    var cEl = document.getElementById('color-filters');
+    cEl.innerHTML = (f.colors || []).length > 1
+      ? chip('כל הצבעים', '', state.color === '', 'color') +
+        (f.colors || []).map(function (c) {
+          return chip(c.name + ' · ' + c.units, c.name, state.color === c.name, 'color', c.name);
+        }).join('')
+      : '';
+
     // מה מוצג באתר הציבורי — סינון נפרד (השרת מקבל אותו כסטטוס site_on / site_off)
     var wEl = document.getElementById('site-filters');
     var w = f.website;
@@ -145,7 +154,7 @@
         chip('לא מוצג באתר · ' + w.off, 'site_off', state.status === 'site_off', 'status')
       : '';
 
-    [sEl, mEl, wEl].forEach(function (host) {
+    [sEl, mEl, cEl, wEl].forEach(function (host) {
       host.querySelectorAll('.chip').forEach(function (c) {
         c.addEventListener('click', function () {
           var kind = c.getAttribute('data-kind');
@@ -158,10 +167,29 @@
     });
   }
 
-  function chip(label, val, active, kind) {
+  function chip(label, val, active, kind, dotOf) {
     return '<button class="chip' + (active ? ' is-active' : '') +
       '" type="button" data-kind="' + kind + '" data-val="' + E(val) + '">' +
-      E(label) + '</button>';
+      (dotOf ? colorDot(dotOf) : '') + E(label) + '</button>';
+  }
+
+  /* עיגול צבע קטן לפי שם הצבע בעברית — רק רמז ויזואלי, השם תמיד מוצג לידו */
+  var COLOR_HEX = [
+    ['לבן חול', '#e8dcc4'], ['סהרה', '#d9c29a'], ['פנינה', '#f3efe6'], ['לבן', '#ffffff'],
+    ['שחור', '#151515'], ['בטון', '#8e8f8a'], ['גרניט', '#5c5f63'], ['עכבר', '#6d6a66'],
+    ['טיטניום', '#7d7f80'], ['כסוף', '#c3c6c9'], ['אפור בהיר', '#b9bbbd'], ['אפור', '#7a7d80'],
+    ['סמוק', '#4f6d8a'], ['כחול', '#1f4e8c'], ['ירוק', '#3f6b4a'], ['יין', '#5e1a24'],
+    ['אדום', '#b3202a'], ['צהוב', '#e5c21a'], ['כתום', '#e2701f'], ['חום', '#6b4a2f']
+  ];
+  function colorDot(name) {
+    var s = String(name || ''), hex = '';
+    for (var i = 0; i < COLOR_HEX.length; i++) {
+      if (s.indexOf(COLOR_HEX[i][0]) > -1) { hex = COLOR_HEX[i][1]; break; }
+    }
+    return hex ? '<span class="cdot" style="background:' + hex + '" aria-hidden="true"></span>' : '';
+  }
+  function colorBase(c) {
+    return String(c || '').split('/')[0].replace(/-/g, ' ').replace(/[+\s]+$/, '').trim();
   }
 
   /* קוביית הפתיחה של השורה: התמונה הראשית של הרכב (מתמונות האתר) אם יש,
@@ -183,7 +211,7 @@
     var host = document.getElementById('rows');
     if (!state.rows.length) {
       host.innerHTML = '<div class="empty">' +
-        (state.q || state.make || state.status
+        (state.q || state.make || state.status || state.color
           ? 'לא נמצאו רכבים התואמים לסינון.'
           : 'אין כרגע רכבים במעקב.') + '</div>';
       document.getElementById('foot').innerHTML = '';
@@ -211,6 +239,8 @@
           '<div class="inv-meta">' + E(meta) + '</div>' +
         '</div>' +
         '<div class="cell c-year">' + E(v.model_year || '—') + '</div>' +
+        '<div class="cell c-color" title="' + E(v.color || '') + '">' +
+          (v.color ? colorDot(colorBase(v.color)) + '<span>' + E(v.color) + '</span>' : '—') + '</div>' +
         '<div class="cell c-loc">' + E(v.location || '—') + '</div>' +
         '<div class="cell c-days">' + E(v.days_in_stock) + '</div>' +
         '<div class="price' + (hasPrice ? '' : ' none') + '">' + E(priceTxt) + '</div>' +
