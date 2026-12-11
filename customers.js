@@ -16,7 +16,7 @@
   var VIEW_ONLY = !can('create_customer_deal');
   if (VIEW_ONLY) document.documentElement.classList.add('view-only');
 
-  var state = { rows: [], total: 0, q: '', type: '', archive: '', counts: {}, loading: false, card: null, cardId: null };
+  var state = { rows: [], total: 0, q: '', type: '', archive: '', counts: {}, loading: false, card: null, cardId: null, siblings: {} };
   var LEAD_LINK = (function () { try { return new URLSearchParams(location.search).get('lead'); } catch (e) { return null; } })();
   var TYPES = [{ key: '', label: 'הכל' }, { key: 'individual', label: 'פרטיים' }, { key: 'company', label: 'חברות' }];
   var DEAL_DOCS = [
@@ -651,6 +651,9 @@
         (!v ? '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>' : '') +
         (v && removalState(d).can_request && !removalState(d).pending
           ? '<button class="btn-icon danger deal-remove" type="button"' + (removalState(d).license_started ? ' data-blocked="1"' : '') + '>הסרת הרכב מהעסקה</button>' : '') +
+        // שורה ריקה (הרכב הוסר והעסקה נשארה פתוחה) בהזמנה שיש בה עוד רכבים — אפשר להוריד את השורה עצמה
+        (!v && siblingsActive(d.id) && removalState(d).can_request && !removalState(d).pending
+          ? '<button class="btn-icon danger deal-remove-line" type="button">הסרת השורה מההזמנה</button>' : '') +
         '</div>';
     }
     return h + '</div>';
@@ -742,7 +745,14 @@
       })() + '</div>' + '</div>';
 
     // רכב לכל לשונית כשיש יותר מרכב אחד בהזמנה
-    var ids = (o.deals || []).map(function (x) { return x.deal_id; }).filter(function (id) { return byId[id]; });
+    var allIds = (o.deals || []).map(function (x) { return x.deal_id; }).filter(function (id) { return byId[id]; });
+    // רכב שהוסר מההזמנה (עסקה שבוטלה) לא תופס לשונית "רכב N" — הוא עובר לרשימה מקופלת למטה עם הסיבה ויתרת הזכות.
+    // כשכל הרכבים בהזמנה הוסרו — מציגים אותם כרגיל, כדי שההזמנה לא תיראה ריקה.
+    var ids = allIds.filter(function (id) { return byId[id].deal_status !== 'cancelled'; });
+    var removedIds = ids.length ? allIds.filter(function (id) { return byId[id].deal_status === 'cancelled'; }) : [];
+    if (!ids.length) ids = allIds;
+    ids.forEach(function (id) { state.siblings[id] = ids.length - 1; });
+    removedIds.forEach(function (id) { state.siblings[id] = 0; });
     var actTab = state.vehTab === '' ? '' : (ids.indexOf(state.vehTab) > -1 ? state.vehTab : ids[0]);
     if (ids.length > 1) {
       h += '<div class="veh-tabs" role="tablist">' + ids.map(function (id, i) {
@@ -756,6 +766,10 @@
       h += '<div class="veh-pane" data-deal="' + E(id) + '"' + (ids.length > 1 && actTab !== '' && id !== actTab ? ' hidden' : '') + '>' + dealHtml(byId[id], viewer) + '</div>';
     });
     h += '</div>';
+    if (removedIds.length) {
+      h += '<details class="removed-lines"><summary>' + (removedIds.length === 1 ? 'רכב אחד הוסר מההזמנה' : removedIds.length + ' רכבים הוסרו מההזמנה') + '</summary>' +
+        removedIds.map(function (id) { return '<div class="veh-pane removed" data-deal="' + E(id) + '">' + dealHtml(byId[id], viewer) + '</div>'; }).join('') + '</details>';
+    }
 
     if (t.count && !t.priced) h += '<div class="terms-note">לחלק מהרכבים עוד אין מחיר מכירה — הסכום חלקי.</div>';
     if (o.pending_lines) h += '<div class="terms-note warn">' + o.pending_lines + ' שורות ממתינות לאישור מנהל — עד אז לא ניתן לשלוח את ההזמנה.</div>';
@@ -2803,6 +2817,9 @@
   var REMOVE_REASONS = [['customer_changed_mind', 'הלקוח לא רוצה את הרכב'], ['not_paid', 'הלקוח לא שילם'], ['price', 'מחיר'],
     ['color', 'צבע'], ['model', 'דגם'], ['year', 'שנתון'], ['other', 'סיבה אחרת']];
 
+  /* כמה רכבים פעילים נוספים יש בהזמנה של העסקה הזו (מתמלא בזמן ציור ההזמנה) */
+  function siblingsActive(dealId) { return (state.siblings && state.siblings[dealId]) || 0; }
+
   function removalState(d) {
     var p = state.pay && state.pay[d.id];
     return (p && p.removal) || {};
@@ -2848,6 +2865,8 @@
       if (btn.getAttribute('data-blocked')) { notice('הרישוי של הרכב כבר התחיל — אי אפשר להסיר אותו מהעסקה.', 'err'); return; }
       removalDialog(dealId);
     });
+    var line = el.querySelector('.deal-remove-line');
+    if (line) line.addEventListener('click', function () { removalDialog(dealId, 'cancel'); });
     var ok = el.querySelector('.rm-ok');
     if (ok) ok.addEventListener('click', async function () {
       var pp = (state.pay && state.pay[dealId]) || {}, s = pp.summary || {}, cancelMode = (pp.removal || {}).mode === 'cancel';
@@ -2870,15 +2889,20 @@
 
   function removalDialog(dealId, startMode) {
     var p = (state.pay && state.pay[dealId]) || {}, s = p.summary || {}, r = p.removal || {};
-    var mode = startMode === 'cancel' || r.has_vehicle === false ? 'cancel' : 'unassign';
+    // בהזמנה עם עוד רכבים, "הסרה" = השורה יורדת מההזמנה (שאר הרכבים לא נפגעים). להחליף רכב — בבחירה מפורשת.
+    var multi = siblingsActive(dealId) > 0, empty = r.has_vehicle === false;
+    var mode = startMode === 'cancel' || empty || multi ? 'cancel' : 'unassign';
     var paid = (Number(s.approved) || 0) + (Number(s.pending) || 0);
     var wrap = document.createElement('div');
     wrap.className = 'modal ui-dialog pay-dialog';
     wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true"><form class="form" novalidate>' +
-      '<h2>הסרת הרכב מהעסקה</h2><div class="sub">' + E(p.title || '') + '</div>' +
-      (r.has_vehicle !== false ? '<div class="field"><label>מה קורה עם העסקה?</label>' +
-        '<label class="radio"><input type="radio" name="rm-mode" value="unassign"' + (mode === 'unassign' ? ' checked' : '') + '> להשאיר את העסקה פתוחה ולבחור ללקוח רכב אחר</label>' +
-        '<label class="radio"><input type="radio" name="rm-mode" value="cancel"' + (mode === 'cancel' ? ' checked' : '') + '> לבטל את כל העסקה</label></div>' : '') +
+      '<h2>' + (empty && multi ? 'הסרת השורה מההזמנה' : multi ? 'הסרת הרכב מההזמנה' : 'הסרת הרכב מהעסקה') + '</h2><div class="sub">' + E(p.title || '') + '</div>' +
+      (!empty ? '<div class="field"><label>' + (multi ? 'מה קורה עם השורה של הרכב?' : 'מה קורה עם העסקה?') + '</label>' +
+        (multi
+          ? '<label class="radio"><input type="radio" name="rm-mode" value="cancel"' + (mode === 'cancel' ? ' checked' : '') + '> להסיר את הרכב מההזמנה — השורה יורדת, שאר הרכבים נשארים</label>' +
+            '<label class="radio"><input type="radio" name="rm-mode" value="unassign"' + (mode === 'unassign' ? ' checked' : '') + '> להחליף ברכב אחר — השורה נשארת "ללא רכב" עד ששייכים רכב חדש</label>'
+          : '<label class="radio"><input type="radio" name="rm-mode" value="unassign"' + (mode === 'unassign' ? ' checked' : '') + '> להשאיר את העסקה פתוחה ולבחור ללקוח רכב אחר</label>' +
+            '<label class="radio"><input type="radio" name="rm-mode" value="cancel"' + (mode === 'cancel' ? ' checked' : '') + '> לבטל את כל העסקה</label>') + '</div>' : '') +
       '<div class="rm-explain"></div>' +
       '<div class="field"><label for="rm-code">סיבת ההסרה</label><select id="rm-code"><option value="">בחירת סיבה…</option>' +
         REMOVE_REASONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
@@ -2894,17 +2918,22 @@
       var m = wrap.querySelector('input[name="rm-mode"]:checked');
       mode = m ? m.value : mode;
       var txt;
-      if (!paid) txt = '<div class="hint">על הרכב לא רשום תשלום — הוא יוסר מיד ויחזור למלאי.' +
-        (mode === 'unassign' ? ' העסקה נשארת פתוחה, ואפשר לשייך לה רכב אחר ולקבוע לו מחיר.' : ' העסקה תבוטל.') + '</div>';
+      if (!paid) txt = '<div class="hint">' + (empty ? 'השורה תרד מההזמנה. שאר הרכבים בהזמנה לא משתנים.' :
+        'על הרכב לא רשום תשלום — הוא יוסר מיד ויחזור למלאי.' +
+        (mode === 'unassign' ? (multi ? ' השורה נשארת בהזמנה בלי רכב, ואפשר לשייך לה רכב אחר ולקבוע לו מחיר.' : ' העסקה נשארת פתוחה, ואפשר לשייך לה רכב אחר ולקבוע לו מחיר.')
+                             : (multi ? ' השורה תרד מההזמנה; שאר הרכבים לא משתנים.' : ' העסקה תבוטל.'))) + '</div>';
       else txt = '<div class="banner">על הרכב רשומים תשלומים: ' + E(YM.nis(Number(s.approved) || 0)) + ' מאושרים' +
         (Number(s.pending) ? ' ו-' + E(YM.nis(s.pending)) + ' ממתינים לאישור' : '') + '. ' +
         (mode === 'unassign'
           ? 'התשלומים נשארים בעסקה ויקוזזו מהרכב החדש. המחיר וההנחה של הרכב הזה יאופסו.'
-          : 'ביטול העסקה מבטל את הממתינים; המאושרים יישארו כיתרת זכות ללקוח עד שייבחר רכב חדש.') +
+          : (multi ? 'הסרת השורה מבטלת את הממתינים; ' : 'ביטול העסקה מבטל את הממתינים; ') + 'המאושרים יישארו כיתרת זכות ללקוח עד שייבחר רכב חדש.') +
         (r.can_approve ? '' : ' ההסרה תישלח לאישור מנהל, והרכב יישאר בעסקה עד שיאשר.') + '</div>';
       wrap.querySelector('.rm-explain').innerHTML = txt;
-      wrap.querySelector('.rm-submit').textContent = paid && !r.can_approve ? 'שליחה לאישור מנהל' : (mode === 'cancel' ? 'ביטול העסקה' : 'הסרת הרכב');
+      wrap.querySelector('.rm-submit').textContent = paid && !r.can_approve ? 'שליחה לאישור מנהל' : (mode === 'cancel' ? (empty && multi ? 'הסרת השורה' : multi ? 'הסרת הרכב מההזמנה' : 'ביטול העסקה') : 'הסרת הרכב');
     }
+    // שורה ריקה — הסיבה בדרך כלל זו שבגללה הרכב הוסר ממנה
+    if (empty && r.reason_code) wrap.querySelector('#rm-code').value = r.reason_code;
+    if (empty && r.reason) wrap.querySelector('#rm-text').value = r.reason;
     wrap.querySelectorAll('input[name="rm-mode"]').forEach(function (x) { x.addEventListener('change', explain); });
     explain();
     wrap.querySelector('form').addEventListener('submit', async function (e) {

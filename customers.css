@@ -736,3 +736,8 @@
   border: 1px solid var(--border-input); border-radius: 6px;
 }
 .inst input.small[type="text"]::placeholder { color: var(--text-fainter); }
+
+/* רכבים שהוסרו מהזמנה עם עוד רכבים — מקופלים מתחת לרכבים הפעילים */
+.removed-lines { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.removed-lines > summary { cursor: pointer; font-size: 13.5px; color: var(--text-dim); }
+.removed-lines > .veh-pane.removed { margin-top: 8px; opacity: .85; }
