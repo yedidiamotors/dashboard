@@ -227,7 +227,7 @@
         : '';
 
     /* כרטיסי צד */
-    var side = ['<div id="perf-card"></div>'];
+    var side = ['<div id="perf-card"></div>', '<div id="interest-card"></div>'];
 
     if (isSales && (d.leads || []).length) {
       side.push(card('הלידים שלי לטיפול', d.leads.length + ' פניות',
@@ -280,6 +280,7 @@
 
     document.getElementById('side-col').innerHTML = side.join('');
     loadPerformance();
+    loadInterest();
   }
 
   /* ---------- הביצועים שלי ----------
@@ -367,6 +368,60 @@
 
     host.querySelectorAll('.team-list .list-row').forEach(function (r) {
       r.addEventListener('click', function () { loadPerformance(r.getAttribute('data-staff')); });
+    });
+  }
+
+  /* ---------- מה מעניין באתר ----------
+     מתוך "בנה לך רכב" באתר (11/12/2026): אילו דגמים נצפים הכי הרבה, ואילו הכי מעניינים —
+     ציון = בחירות אפשרויות + וואטסאפ ×5 + בקשות הצעה ×10. הנתונים אנונימיים. */
+  var interest = null, interestAt = 0, interestTab = 'interesting';
+  var FACET_HE = { trim: 'גרסה', battery: 'סוללה', pkg: 'חבילה', ext: 'צבע', int: 'פנים', extra: 'תוספת' };
+  async function loadInterest() {
+    if (interest && Date.now() - interestAt < 5 * 60000) { renderInterest(); return; }
+    var host = document.getElementById('interest-card');
+    if (!host) return;
+    if (!interest) host.innerHTML = card('מה מעניין באתר', '', '<div class="empty small">טוען…</div>');
+    var r;
+    try { r = await YM.api('/site/interest-report', { token: session.token, days: 30 }); }
+    catch (err) { r = { ok: false, message_he: 'אין תקשורת עם השרת.' }; }
+    if (r.ok !== true) {
+      if (!interest) host.innerHTML = card('מה מעניין באתר', '',
+        '<div class="empty small">' + E(r.message_he || 'לא ניתן לטעון את הנתונים.') + '</div>');
+      return;
+    }
+    interest = r; interestAt = Date.now();
+    renderInterest();
+  }
+  function renderInterest() {
+    var host = document.getElementById('interest-card');
+    if (!host || !interest) return;
+    var t = interest.totals || {};
+    if (!t.views && !t.picks) {
+      host.innerHTML = card('מה מעניין באתר', '30 יום',
+        '<div class="empty small">עוד אין נתונים. הם יתחילו להצטבר ברגע שעמוד "בנה לך רכב" יעלה לאתר.</div>');
+      return;
+    }
+    var list = interestTab === 'viewed' ? (interest.most_viewed || []) : (interest.most_interesting || []);
+    var key = interestTab === 'viewed' ? 'views' : 'score';
+    var max = list.reduce(function (m, x) { return Math.max(m, x[key] || 0); }, 0) || 1;
+    var tabs = '<div class="int-tabs" role="tablist">' +
+      '<button type="button" role="tab" data-tab="interesting" aria-selected="' + (interestTab !== 'viewed') + '">הכי מעניין</button>' +
+      '<button type="button" role="tab" data-tab="viewed" aria-selected="' + (interestTab === 'viewed') + '">הכי נצפה</button></div>';
+    var rows = list.length ? '<div class="list">' + list.map(function (x) {
+      var sub = interestTab === 'viewed'
+        ? x.views + ' צפיות' + (x.leads ? ' · ' + x.leads + ' בקשות הצעה' : '')
+        : [x.picks ? x.picks + ' בחירות' : '', x.whatsapp ? x.whatsapp + ' וואטסאפ' : '', x.leads ? x.leads + ' בקשות הצעה' : ''].filter(Boolean).join(' · ');
+      return '<div class="brand-row">' +
+        '<div class="top"><span class="name">' + E(x.make + ' ' + x.model) + '</span><span class="units">' + E(sub) + '</span></div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + Math.round((x[key] || 0) / max * 100) + '%"></div></div></div>';
+    }).join('') + '</div>' : '<div class="empty small">אין עדיין מספיק נתונים.</div>';
+    var opts = (interest.top_options || []).slice(0, 5);
+    var optHtml = opts.length ? '<div class="int-sub">הבחירות הכי פופולריות</div><div class="list">' + opts.map(function (o) {
+      return listRow(o.value, (FACET_HE[o.facet] || o.facet) + ' · ' + o.make + ' ' + o.model, o.picks + '');
+    }).join('') + '</div>' : '';
+    host.innerHTML = card('מה מעניין באתר', '30 יום · ' + (t.leads || 0) + ' בקשות הצעה', tabs + rows + optHtml);
+    host.querySelectorAll('.int-tabs button').forEach(function (b) {
+      b.addEventListener('click', function () { interestTab = b.getAttribute('data-tab'); renderInterest(); });
     });
   }
 
