@@ -833,7 +833,8 @@
       row('יירשם על שם', [L.registered_name, L.registered_id ? L.registered_id_label + ' ' + L.registered_id : ''].filter(Boolean).join(' · ')) +
       row('רכב', [L.make, L.model].filter(Boolean).join(' ')) + row('שילדה', L.vin) +
       row('צבע חוץ / פנים', [L.color_ext, L.color_int].filter(Boolean).join(' / ')) +
-      row('מחיר לפני מע"מ', L.price_ex_vat ? L.price_ex_vat + ' ₪' : '') +
+      row('מחיר מלא לפני מע"מ', L.list_price_ex_vat ? L.list_price_ex_vat + ' ₪' : '') +
+      row('מחיר מבוקש לפני מע"מ', L.price_ex_vat ? L.price_ex_vat + ' ₪' : '') +
       row('דמי חיבור מערכת איתור', L.tracker_connection_fee ? L.tracker_connection_fee + ' ₪' : '') +
       row('אגרת רישוי', L.license_fee ? L.license_fee + ' ₪' : '') + '</div></div>';
 
