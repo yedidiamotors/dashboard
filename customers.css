@@ -741,3 +741,7 @@
 .removed-lines { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 8px; }
 .removed-lines > summary { cursor: pointer; font-size: 13.5px; color: var(--text-dim); }
 .removed-lines > .veh-pane.removed { margin-top: 8px; opacity: .85; }
+.pay-dialog .radio.rm-opt { align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.pay-dialog .radio.rm-opt input { margin-top: 3px; flex: none; }
+.pay-dialog .radio.rm-opt:has(input:checked) { border-color: var(--accent); }
+.pay-dialog .radio.rm-opt ul { margin: 4px 0 0; padding-inline-start: 18px; font-size: 13px; color: var(--text-dim); }

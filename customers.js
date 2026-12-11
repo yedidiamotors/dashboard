@@ -2888,6 +2888,10 @@
   }
 
   function removalDialog(dealId, startMode) {
+    function rmOpt(val, title, lines) {
+      return '<label class="radio rm-opt"><input type="radio" name="rm-mode" value="' + val + '"' + (mode === val ? ' checked' : '') + '>' +
+        '<span><b>' + title + '</b><ul>' + lines.map(function (x) { return '<li>' + E(x) + '</li>'; }).join('') + '</ul></span></label>';
+    }
     var p = (state.pay && state.pay[dealId]) || {}, s = p.summary || {}, r = p.removal || {};
     // בהזמנה עם עוד רכבים, "הסרה" = השורה יורדת מההזמנה (שאר הרכבים לא נפגעים). להחליף רכב — בבחירה מפורשת.
     var multi = siblingsActive(dealId) > 0, empty = r.has_vehicle === false;
@@ -2898,11 +2902,21 @@
     wrap.innerHTML = '<div class="modal-box" role="dialog" aria-modal="true"><form class="form" novalidate>' +
       '<h2>' + (empty && multi ? 'הסרת השורה מההזמנה' : multi ? 'הסרת הרכב מההזמנה' : 'הסרת הרכב מהעסקה') + '</h2><div class="sub">' + E(p.title || '') + '</div>' +
       (!empty ? '<div class="field"><label>' + (multi ? 'מה קורה עם השורה של הרכב?' : 'מה קורה עם העסקה?') + '</label>' +
-        (multi
-          ? '<label class="radio"><input type="radio" name="rm-mode" value="cancel"' + (mode === 'cancel' ? ' checked' : '') + '> להסיר את הרכב מההזמנה — השורה יורדת, שאר הרכבים נשארים</label>' +
-            '<label class="radio"><input type="radio" name="rm-mode" value="unassign"' + (mode === 'unassign' ? ' checked' : '') + '> להחליף ברכב אחר — השורה נשארת "ללא רכב" עד ששייכים רכב חדש</label>'
-          : '<label class="radio"><input type="radio" name="rm-mode" value="unassign"' + (mode === 'unassign' ? ' checked' : '') + '> להשאיר את העסקה פתוחה ולבחור ללקוח רכב אחר</label>' +
-            '<label class="radio"><input type="radio" name="rm-mode" value="cancel"' + (mode === 'cancel' ? ' checked' : '') + '> לבטל את כל העסקה</label>') + '</div>' : '') +
+        (multi ? rmOpt('cancel', 'להסיר את הרכב מההזמנה', [
+                   'הלשונית של הרכב יורדת מההזמנה; שאר הרכבים בהזמנה לא משתנים',
+                   'הרכב חוזר למלאי',
+                   paid ? 'תשלומים מאושרים עוברים ליתרת זכות של הלקוח; ממתינים מבוטלים' : 'הסיבה ומי הסיר נשמרים ב"רכבים שהוסרו" בתחתית ההזמנה']) +
+                 rmOpt('unassign', 'להחליף ברכב אחר', [
+                   'הלשונית נשארת בהזמנה כ"ללא רכב" עד ששייכים לה רכב חדש',
+                   'הרכב חוזר למלאי; המחיר וההנחה מתאפסים ונקבעים לרכב החדש',
+                   paid ? 'התשלומים נשארים בשורה ויקוזזו מהרכב החדש' : 'אפשר להוריד את השורה הריקה אחר כך בכפתור "הסרת השורה מההזמנה"'])
+               : rmOpt('unassign', 'להחליף ברכב אחר', [
+                   'העסקה נשארת פתוחה בלי רכב, עד ששייכים לה רכב חדש',
+                   'הרכב חוזר למלאי; המחיר וההנחה מתאפסים ונקבעים לרכב החדש',
+                   paid ? 'התשלומים נשארים בעסקה ויקוזזו מהרכב החדש' : 'פרטי הלקוח, המסמכים והרישום נשארים']) +
+                 rmOpt('cancel', 'לבטל את העסקה', [
+                   'העסקה מסומנת "בוטלה" והרכב חוזר למלאי',
+                   paid ? 'תשלומים מאושרים עוברים ליתרת זכות של הלקוח; ממתינים מבוטלים' : 'כדי למכור ללקוח רכב אחר פותחים עסקה חדשה'])) + '</div>' : '') +
       '<div class="rm-explain"></div>' +
       '<div class="field"><label for="rm-code">סיבת ההסרה</label><select id="rm-code"><option value="">בחירת סיבה…</option>' +
         REMOVE_REASONS.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
