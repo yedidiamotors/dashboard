@@ -127,7 +127,9 @@
     admin: 'מנהל מערכת',
     sales_manager: 'מנהל מכירות',
     import_manager: 'מנהל יבוא',
-    sales: 'איש מכירות'
+    sales: 'איש מכירות',
+    accountant: 'הנהלת חשבונות',
+    installer: 'מתקין'
   };
 
   function roleHe(role) { return ROLE_HE[role] || role || '—'; }

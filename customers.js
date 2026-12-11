@@ -540,7 +540,8 @@
 
   function entityHe(t) {
     return { deal: 'עסקה', vehicle_file: 'תיק רכב', deal_document: 'מסמך עסקה', trade_in_vehicle: 'טרייד-אין',
-             trade_in_document: 'מסמך טרייד-אין', vehicle_requirement: 'דרישת רישוי', trade_in_requirement: 'דרישת טרייד-אין' }[t] || t || '';
+             trade_in_document: 'מסמך טרייד-אין', vehicle_requirement: 'דרישת רישוי', trade_in_requirement: 'דרישת טרייד-אין',
+             deal_extra: 'אביזר / שירות', install_item: 'התקנה' }[t] || t || '';
   }
 
   function dealHtml(d, viewer) {
@@ -569,6 +570,9 @@
     h += sec('dsec-lic', 2, 'רישוי ומסירה', regLineHtml(d, mine, closed) +
       (d.deal_status !== 'cancelled'
         ? '<div class="checklist" data-deal="' + E(d.id) + '"><div class="cl-head"><span>מסמכי לקוח · דרישות רישוי ומסירה</span><button class="btn-icon cl-toggle" type="button">הצג checklist</button></div><div class="cl-body" hidden></div></div>'
+        : '') +
+      (d.deal_status !== 'cancelled' && (can('manage_installations') || can('mark_installation'))
+        ? '<div class="inst checklist" data-deal="' + E(d.id) + '"><div class="cl-head"><span>טופס תוספות · התקנות לפני מסירה</span><button class="btn-icon inst-toggle" type="button">הצג טופס</button></div><div class="inst-body" hidden></div></div>'
         : ''));
 
     // 3. טפסים והסכם
@@ -1494,6 +1498,13 @@
         body.hidden = false; clt.textContent = 'הסתר';
         loadChecklist(id, body, mine && !closed);
       });
+      var ist = el.querySelector('.inst-toggle');
+      if (ist) ist.addEventListener('click', function () {
+        var body = el.querySelector('.inst-body');
+        if (!body.hidden) { body.hidden = true; ist.textContent = 'הצג טופס'; return; }
+        body.hidden = false; ist.textContent = 'הסתר';
+        loadInstall(id, body, !closed && !VIEW_ONLY);
+      });
       var assign = el.querySelector('.deal-assign');
       if (assign) assign.addEventListener('click', function () {
         var d = (res.deals || []).filter(function (x) { return x.id === id; })[0];
@@ -2040,6 +2051,118 @@
     if (r.ok) { hide('deal-modal'); await load(false); openCard(dForm.customer_id.value); }
     notice(msg, r.ok && !r.price_warning ? 'ok' : 'err');
   });
+
+  /* ---------- טופס תוספות: מה מתקינים ברכב לפני מסירה, והמתקין מסמן (גם בוואטסאפ) ---------- */
+  async function installApi(payload) {
+    var r;
+    try { r = await YM.api('/installs/action', Object.assign({ token: session.token }, payload)); }
+    catch (err) { r = { ok: false, message_he: err.message }; }
+    return r;
+  }
+  async function loadInstall(dealId, body, editable) {
+    body.innerHTML = '<div class="empty small">טוען…</div>';
+    var r = await installApi({ action: 'get', deal_id: dealId });
+    if (!r.ok) { body.innerHTML = '<div class="empty small">' + E(r.message_he || 'לא ניתן לטעון את טופס התוספות.') + '</div>'; return; }
+    renderInstall(dealId, body, r, editable);
+  }
+  function installStatusHtml(it) {
+    if (!it) return '';
+    if (it.installed) return '<span class="inst-st ok">✅ הותקן ' + fmtDate(it.installed_at) + (it.installed_by_name ? ' · ' + E(it.installed_by_name) : '') + (it.installed_via === 'whatsapp' ? ' · וואטסאפ' : '') + '</span>';
+    if (it.approval_status === 'pending') return '<span class="inst-st warn">⏳ ממתין לאישור יוסי / יאיר</span>';
+    if (it.approval_status === 'rejected') return '<span class="inst-st bad">🚫 לא אושר' + (it.approved_by_name ? ' · ' + E(it.approved_by_name) : '') + '</span>';
+    return '<span class="inst-st">• ממתין להתקנה' + (it.approval_status === 'approved' && it.approved_by_name ? ' · אושר ע"י ' + E(it.approved_by_name) : '') + '</span>';
+  }
+  function renderInstall(dealId, body, r, editable) {
+    var can2 = r.can || {}, items = r.items || [], byId = {}, s = r.summary || {};
+    items.forEach(function (x) { byId[x.id] = x; });
+    var man = editable && can2.manage, mark = editable && can2.mark, appr = editable && can2.approve;
+    var pct = s.total ? Math.round(100 * s.installed / s.total) : 0;
+    var h = '<div class="cl-progress"><div class="bar"><span style="width:' + pct + '%"></span></div><div class="txt">' +
+      (s.total ? 'הותקנו ' + s.installed + ' מתוך ' + s.total + (s.awaiting_approval ? ' · ' + s.awaiting_approval + ' ממתינים לאישור' : '') : 'לא נבחרו עדיין התקנות לרכב הזה') +
+      (r.sent_at ? ' · נשלח למתקין ' + fmtDT(r.sent_at) + (r.sent_by_name ? ' ע"י ' + E(r.sent_by_name) : '') : '') + '</div></div>';
+    h += '<div class="inst-hint">משבצת ימנית — נדרש לרכב. הסימון "הותקן" — ע"י המתקין (בפאנל או בוואטסאפ: כותבים "התקנות").</div>';
+    (r.form || []).forEach(function (f) {
+      var it = f.item_id ? byId[f.item_id] : null, sold = it && it.deal_extra_id;
+      h += '<div class="cl-item inst-row' + (it && it.installed ? ' st-verified' : it ? ' st-received' : '') + '" data-form="' + E(f.id) + '"' + (it ? ' data-item="' + E(it.id) + '"' : '') + '>' +
+        '<div><label class="check inst-req"><input type="checkbox" data-i="req"' + (it ? ' checked' : '') + (man && !(it && (it.installed || sold)) ? '' : ' disabled') + '> ' +
+        '<span class="cl-label">' + E(f.label) + '</span></label>' +
+        (f.price_note ? ' <span class="cl-desc">' + E(f.price_note) + '</span>' : '') +
+        (sold ? ' <span class="cl-desc">· נמכר בהזמנה</span>' : '') +
+        (f.needs_approval ? ' <span class="cl-desc">· באישור יוסי / יאיר בלבד</span>' : '') +
+        (f.needs_detail && it ? '<div class="inst-detail"><input type="text" class="small" data-i="detail" maxlength="200" placeholder="' + E(f.detail_hint || 'פירוט') + '" value="' + E(it.detail || '') + '"' + (man ? '' : ' disabled') + '></div>' : '') +
+        (it ? '<div>' + installStatusHtml(it) + '</div>' : '') + '</div>' +
+        '<div class="cl-ctl">' + instCtl(it, mark, appr) + '</div></div>';
+    });
+    var custom = items.filter(function (x) { return !x.form_item_id; });
+    if (custom.length) {
+      h += '<div class="cl-title">התקנות נוספות</div>';
+      custom.forEach(function (it) {
+        h += '<div class="cl-item inst-row' + (it.installed ? ' st-verified' : ' st-received') + '" data-item="' + E(it.id) + '"><div><span class="cl-label">' + E(it.label) + '</span>' +
+          (it.detail ? ' <span class="cl-desc">' + E(it.detail) + '</span>' : '') + '<div>' + installStatusHtml(it) + '</div></div>' +
+          '<div class="cl-ctl">' + instCtl(it, mark, appr) + (man && !it.installed ? '<button class="btn-icon danger" type="button" data-i="remove">הסרה</button>' : '') + '</div></div>';
+      });
+    }
+    if (man) {
+      h += '<div class="actions inst-acts"><input type="text" class="small grow" data-i="custom-label" maxlength="120" placeholder="התקנה נוספת שלא בטופס…">' +
+        '<button class="btn-ghost small" type="button" data-i="custom-add">הוספה</button>' +
+        '<button class="btn-primary small" type="button" data-i="send"' + (s.total ? '' : ' disabled') + '>' + (r.sent_at ? 'שליחה שוב למתקין' : 'שליחה למתקין') + '</button></div>';
+    }
+    body.innerHTML = h;
+
+    async function act(payload, btn, confirmText) {
+      if (confirmText && !await uiConfirm(confirmText)) { loadInstall(dealId, body, editable); return; }
+      if (btn) btn.disabled = true;
+      var res = await installApi(Object.assign({ deal_id: dealId }, payload));
+      if (btn) btn.disabled = false;
+      if (!res.ok) { notice(res.message_he || 'הפעולה נכשלה.', 'err'); loadInstall(dealId, body, editable); return; }
+      if (payload.action === 'send') { notice(res.message_he || 'נשלח.', 'ok'); loadInstall(dealId, body, editable); return; }
+      renderInstall(dealId, body, res, editable);
+    }
+    body.querySelectorAll('.inst-row').forEach(function (row) {
+      var formId = row.getAttribute('data-form'), itemId = row.getAttribute('data-item');
+      var req = row.querySelector('[data-i="req"]');
+      if (req) req.addEventListener('change', function () {
+        act({ action: 'set', form_item_id: formId, on: req.checked }, req);
+      });
+      var det = row.querySelector('[data-i="detail"]');
+      if (det) det.addEventListener('change', function () { act({ action: 'detail', item_id: itemId, detail: det.value }, det); });
+      row.querySelectorAll('[data-i="mark"]').forEach(function (b) {
+        b.addEventListener('click', function () { act({ action: 'mark', item_id: itemId, installed: b.getAttribute('data-on') === '1' }, b); });
+      });
+      row.querySelectorAll('[data-i="approve"]').forEach(function (b) {
+        b.addEventListener('click', async function () {
+          var dec = b.getAttribute('data-dec'), note = '';
+          if (dec === 'reject') { note = await uiPrompt('למה לא לאשר? (לא חובה)', '', 'לא לאשר'); if (note === null) return; }
+          act({ action: 'approve', item_id: itemId, decision: dec, note: note || '' }, b);
+        });
+      });
+      var rm = row.querySelector('[data-i="remove"]');
+      if (rm) rm.addEventListener('click', function () { act({ action: 'remove', item_id: itemId }, rm, 'להסיר את ההתקנה מהרשימה?'); });
+    });
+    var add = body.querySelector('[data-i="custom-add"]');
+    if (add) add.addEventListener('click', function () {
+      var inp = body.querySelector('[data-i="custom-label"]'), v = (inp.value || '').trim();
+      if (v.length < 2) { notice('כתבו מה להתקין.', 'err'); return; }
+      act({ action: 'add_custom', label: v }, add);
+    });
+    var snd = body.querySelector('[data-i="send"]');
+    if (snd) snd.addEventListener('click', function () {
+      act({ action: 'send' }, snd, 'לשלוח את רשימת ההתקנות של הרכב למתקין בוואטסאפ?');
+    });
+  }
+  function instCtl(it, mark, appr) {
+    if (!it) return '';
+    var h = '';
+    if (appr && it.needs_approval && !it.installed && it.approval_status !== 'approved')
+      h += '<button class="btn-ghost small" type="button" data-i="approve" data-dec="approve">אישור</button>';
+    if (appr && it.needs_approval && !it.installed && it.approval_status !== 'rejected')
+      h += '<button class="btn-icon danger" type="button" data-i="approve" data-dec="reject">לא לאשר</button>';
+    if (mark) {
+      if (it.installed) h += '<button class="linkish" type="button" data-i="mark" data-on="0">ביטול סימון</button>';
+      else if (it.approval_status === 'none' || it.approval_status === 'approved') h += '<button class="btn-ghost small" type="button" data-i="mark" data-on="1">הותקן</button>';
+    }
+    return h;
+  }
 
   /* ---------- checklist רישוי ומסירה ---------- */
   async function loadChecklist(dealId, body, editable) {
