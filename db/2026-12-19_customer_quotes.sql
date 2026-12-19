@@ -115,7 +115,7 @@ begin
           and (nullif(p->>'customer_id','') is null or q2.customer_id = (p->>'customer_id')::uuid)
           and (coalesce(p->>'status','') = '' or q2.status = p->>'status')
           and (coalesce(p->>'q','') = '' or q2.customer_name ilike '%' || (p->>'q') || '%' or q2.quote_number ilike '%' || (p->>'q') || '%'
-               or coalesce(q2.customer_phone,'') like '%' || regexp_replace(p->>'q','\D','','g') || '%' and regexp_replace(p->>'q','\D','','g') <> '')
+               or (regexp_replace(p->>'q','\D','','g') <> '' and coalesce(q2.customer_phone,'') like '%' || regexp_replace(p->>'q','\D','','g') || '%'))
         order by q2.created_at desc limit 200) s));
   end if;
 
@@ -125,10 +125,11 @@ begin
     if v_is_sales and q.created_by_staff_id <> (a->>'id')::uuid then
       return jsonb_build_object('ok',false,'error','PERMISSION_DENIED','message_he','איש מכירות רואה רק הצעות שהוא הפיק.');
     end if;
+  elsif v_act in ('get','convert','cancel','sent','link_customer') then
+    return jsonb_build_object('ok',false,'error','NOT_FOUND','message_he','ההצעה לא נמצאה.');
   end if;
 
   if v_act = 'get' then
-    if q.id is null then return jsonb_build_object('ok',false,'error','NOT_FOUND','message_he','ההצעה לא נמצאה.'); end if;
     return jsonb_build_object('ok', true, 'quote', quote_view(a, q.id));
 
   -- ---------- שמירה (חדשה או עריכה) ----------
