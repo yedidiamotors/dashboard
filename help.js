@@ -1,8 +1,9 @@
 /* ============================================================
    ידידיה מוטורס — מרכז הדרכה
    מציג לכל עובד את המסלול של התפקיד שלו (help-content.js).
-   אין קריאות לשרת: התפקיד מגיע מהסשן, וההתקדמות נשמרת בדפדפן.
-   מנהל מערכת יכול לעבור בין המסלולים ולראות מה כל תפקיד לומד.
+   ההתקדמות נשמרת בשרת (POST /panel/training → training_api), ועותק
+   בדפדפן כדי שהמסך ייפתח מיד וגם בלי רשת. מנהל מערכת יכול לעבור בין
+   המסלולים; מי שיש לו view_team_sales_performance רואה "התקדמות הצוות".
    ============================================================ */
 (function () {
   'use strict';
@@ -15,6 +16,11 @@
   var user = session.user || {};
   var myRole = user.role || 'sales';
   var isAdmin = myRole === 'admin';
+  var canTeam = (session.permissions || []).indexOf('view_team_sales_performance') > -1 ||
+                myRole === 'admin' || myRole === 'sales_manager';
+  var mode = 'track';      // 'track' | 'team'
+  var team = null;         // תשובת השרת ל-team
+  var teamError = '';
   var ROLE_ORDER = ['admin', 'sales_manager', 'sales', 'accountant', 'import_manager', 'installer'];
 
   var DONE_KEY = 'ym_help_done_' + (user.id || user.phone || 'me');
@@ -28,6 +34,39 @@
   }
   function saveDone() {
     try { localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch (e) {}
+  }
+
+  /* ---------- שרת ---------- */
+  function trainingApi(body) {
+    body.token = session.token;
+    return YM.api('/panel/training', body).then(function (res) {
+      if (res && res.ok === true) return res;
+      if (res && ['INVALID_TOKEN', 'SESSION_EXPIRED', 'USER_INACTIVE'].indexOf(res.error) > -1) {
+        YM.clearSession(); location.replace('login.html');
+      }
+      throw new Error((res && res.message_he) || 'השמירה בשרת נכשלה.');
+    });
+  }
+
+  // מאחד את מה שבשרת עם מה שבדפדפן; מה שסומן רק בדפדפן נשלח לשרת
+  function syncFromServer() {
+    return trainingApi({ action: 'get' }).then(function (res) {
+      var server = res.done || {};
+      var missing = Object.keys(done).filter(function (id) { return !server[id]; });
+      Object.keys(server).forEach(function (id) { done[id] = server[id]; });
+      saveDone();
+      refreshAll();
+      if (missing.length) {
+        return trainingApi({ action: 'complete', lesson_ids: missing }).then(function (r) {
+          Object.keys(r.done || {}).forEach(function (id) { done[id] = r.done[id]; });
+          saveDone();
+        });
+      }
+    }).catch(function () { /* בלי רשת — ממשיכים מהעותק בדפדפן ומסנכרנים בפעם הבאה */ });
+  }
+
+  function refreshAll() {
+    renderSwitch(); renderHero(); renderGrid(); renderSideBox();
   }
 
   function lessonsFor(role) {
@@ -53,19 +92,31 @@
 
   function renderSwitch() {
     var host = document.getElementById('switch');
-    if (!isAdmin) { host.hidden = true; return; }
+    if (!isAdmin && !canTeam) { host.hidden = true; return; }
     host.hidden = false;
-    host.innerHTML = '<span class="hp-switch-l">לראות את המסלול של:</span>' +
-      ROLE_ORDER.map(function (r) {
-        return '<button class="chip' + (r === viewRole ? ' is-active' : '') + '" type="button" data-role="' + r + '">' +
-          H.TRACKS[r].emoji + ' ' + E(YM.roleHe(r)) + '</button>';
-      }).join('');
+    var html = '';
+    if (canTeam) {
+      html += '<button class="chip hp-team-chip' + (mode === 'team' ? ' is-active' : '') + '" type="button" data-team="1">📈 התקדמות הצוות</button>';
+      if (!isAdmin) html += '<button class="chip' + (mode === 'track' ? ' is-active' : '') + '" type="button" data-role="' + myRole + '">' +
+        H.TRACKS[myRole].emoji + ' המסלול שלי</button>';
+    }
+    if (isAdmin) {
+      html += '<span class="hp-switch-l">לראות את המסלול של:</span>' +
+        ROLE_ORDER.map(function (r) {
+          return '<button class="chip' + (mode === 'track' && r === viewRole ? ' is-active' : '') + '" type="button" data-role="' + r + '">' +
+            H.TRACKS[r].emoji + ' ' + E(YM.roleHe(r)) + '</button>';
+        }).join('');
+    }
+    host.innerHTML = html;
     host.querySelectorAll('[data-role]').forEach(function (b) {
       b.addEventListener('click', function () {
+        mode = 'track';
         viewRole = b.getAttribute('data-role');
-        renderSwitch(); renderHero(); renderGrid();
+        refreshAll();
       });
     });
+    var tb = host.querySelector('[data-team]');
+    if (tb) tb.addEventListener('click', function () { mode = 'team'; refreshAll(); loadTeam(); });
   }
 
   function progress(role) {
@@ -82,6 +133,7 @@
   }
 
   function renderHero() {
+    if (mode === 'team') { renderTeamHero(); return; }
     var t = H.TRACKS[viewRole];
     var p = progress(viewRole);
     var nxt = nextLesson(viewRole);
@@ -111,8 +163,10 @@
   }
 
   function renderGrid() {
-    var list = lessonsFor(viewRole);
     var host = document.getElementById('grid');
+    host.classList.toggle('is-team', mode === 'team');
+    if (mode === 'team') { renderTeam(host); return; }
+    var list = lessonsFor(viewRole);
     host.innerHTML = list.map(function (l, i) {
       var ok = !!done[l.id];
       return '<button class="hp-card' + (ok ? ' is-done' : '') + '" type="button" data-id="' + l.id + '">' +
@@ -136,6 +190,100 @@
         '<div class="stat-figure">' + p.pct + '%</div>' +
         '<div class="stat-note">' + p.done + ' מתוך ' + p.total + ' שיעורים</div>' +
       '</div>';
+  }
+
+  /* ---------- התקדמות הצוות ---------- */
+  function loadTeam() {
+    team = null; teamError = '';
+    renderGrid();
+    trainingApi({ action: 'team' }).then(function (res) {
+      team = res.staff || [];
+      if (mode === 'team') { renderHero(); renderGrid(); }
+    }, function (err) {
+      teamError = err.message || 'לא ניתן לטעון את התקדמות הצוות.';
+      if (mode === 'team') renderGrid();
+    });
+  }
+
+  var DAY = 86400000;
+  function daysAgo(iso) {
+    if (!iso) return null;
+    return Math.floor((Date.now() - new Date(iso).getTime()) / DAY);
+  }
+  function agoHe(n) {
+    if (n === null) return '';
+    if (n <= 0) return 'היום';
+    if (n === 1) return 'אתמול';
+    return 'לפני ' + n + ' ימים';
+  }
+
+  function personStats(u) {
+    var list = H.TRACKS[u.role] ? lessonsFor(u.role) : [];
+    var d = u.done || {};
+    var times = list.map(function (l) { return d[l.id]; }).filter(Boolean).sort();
+    var n = times.length;
+    var next = null;
+    for (var i = 0; i < list.length; i++) if (!d[list[i].id]) { next = list[i]; break; }
+    var first = times[0] || null, last = times[n - 1] || null;
+    var state;
+    if (!list.length) state = 'none';
+    else if (n === list.length) state = 'done';
+    else if (!n) state = 'idle';
+    else if (daysAgo(last) >= 3) state = 'stuck';
+    else state = 'active';
+    return { total: list.length, n: n, pct: list.length ? Math.round(n * 100 / list.length) : 0,
+             first: first, last: last, next: next, state: state,
+             spanDays: first && last ? Math.max(1, Math.round((new Date(last) - new Date(first)) / DAY) + 1) : 0 };
+  }
+
+  function renderTeamHero() {
+    var staff = team || [];
+    var stats = staff.map(personStats).filter(function (s) { return s.total; });
+    var fin = stats.filter(function (s) { return s.state === 'done'; }).length;
+    var idle = stats.filter(function (s) { return s.state === 'idle'; }).length;
+    var stuck = stats.filter(function (s) { return s.state === 'stuck'; }).length;
+    document.getElementById('hero').innerHTML =
+      '<div class="hp-hero-main">' +
+        '<div class="hp-badge">📈</div>' +
+        '<div class="hp-hero-txt"><div class="hp-kicker">מעקב הטמעה</div>' +
+          '<h2>התקדמות הצוות</h2>' +
+          '<p>מי סיים, מי באמצע, ומי צריך דחיפה קטנה. מתעדכן בכל שיעור שעובד מסיים.</p></div>' +
+      '</div>' +
+      '<div class="hp-team-kpis">' +
+        '<div><b>' + (team ? fin : '—') + '</b><span>🏆 סיימו</span></div>' +
+        '<div><b>' + (team ? stats.length - fin - idle : '—') + '</b><span>באמצע</span></div>' +
+        '<div><b>' + (team ? idle : '—') + '</b><span>עוד לא התחילו</span></div>' +
+        '<div' + (stuck ? ' class="warn"' : '') + '><b>' + (team ? stuck : '—') + '</b><span>תקועים 3+ ימים</span></div>' +
+      '</div>';
+  }
+
+  function renderTeam(host) {
+    if (teamError) { host.innerHTML = '<div class="empty">' + E(teamError) + '</div>'; return; }
+    if (!team) { host.innerHTML = '<div class="empty">טוען את התקדמות הצוות…</div>'; return; }
+    var rows = team.map(function (u) { return { u: u, s: personStats(u) }; })
+      .filter(function (r) { return r.s.total; });
+    var order = { stuck: 0, idle: 1, active: 2, done: 3 };
+    rows.sort(function (a, b) { return (order[a.s.state] - order[b.s.state]) || (a.s.pct - b.s.pct); });
+    if (!rows.length) { host.innerHTML = '<div class="empty">אין עדיין משתמשים.</div>'; return; }
+    var LABEL = { done: '🏆 סיים/ה', active: '🟢 בתהליך', stuck: '⏸️ תקוע/ה', idle: '⚪ עוד לא התחיל/ה' };
+    host.innerHTML = rows.map(function (r) {
+      var u = r.u, s = r.s;
+      var pace = s.n ? s.n + ' שיעורים ב-' + s.spanDays + (s.spanDays === 1 ? ' יום' : ' ימים') : '';
+      var nextTxt = s.state === 'done' ? 'סיים/ה ' + agoHe(daysAgo(s.last))
+        : (s.next ? 'הבא: ' + s.next.emoji + ' ' + s.next.title : '');
+      return '<div class="hp-person st-' + s.state + '">' +
+        '<div class="hp-p-head"><div><div class="hp-p-name">' + E(u.name || '—') + '</div>' +
+          '<div class="hp-p-role">' + E(YM.roleHe(u.role)) + (u.status === 'suspended' ? ' · מושהה' : '') + '</div></div>' +
+          '<span class="hp-p-state">' + LABEL[s.state] + '</span></div>' +
+        '<div class="hp-prog-top"><span><b>' + s.n + '</b> מתוך ' + s.total + '</span><span>' + s.pct + '%</span></div>' +
+        '<div class="hp-bar"><i style="width:' + s.pct + '%"></i></div>' +
+        '<div class="hp-p-meta">' +
+          (s.last ? '<span>פעילות אחרונה: ' + agoHe(daysAgo(s.last)) + '</span>' : '<span>עוד לא סיים/ה אף שיעור</span>') +
+          (pace ? '<span>קצב: ' + pace + '</span>' : '') +
+          (nextTxt ? '<span>' + E(nextTxt) + '</span>' : '') +
+        '</div>' +
+      '</div>';
+    }).join('');
   }
 
   /* ---------- שיעור ---------- */
@@ -193,6 +341,7 @@
       var first = !done[l.id];
       done[l.id] = new Date().toISOString();
       saveDone();
+      trainingApi({ action: 'complete', lesson_id: l.id }).catch(function () {});
       renderHero(); renderGrid(); renderSideBox();
       if (first) burst();
       var nx = document.getElementById('ls-next');
@@ -242,13 +391,14 @@
   render();
   document.getElementById('boot').hidden = true;
   document.getElementById('shell').hidden = false;
+  syncFromServer();
 
   // קישור ישיר לשיעור: help.html#payments
   var hash = (location.hash || '').replace('#', '');
   if (hash && byId(hash)) {
     var l = byId(hash);
     if (l.roles.indexOf(viewRole) === -1 && isAdmin) {
-      viewRole = l.roles[0]; renderSwitch(); renderHero(); renderGrid();
+      viewRole = l.roles[0]; refreshAll();
     }
     if (l.roles.indexOf(viewRole) > -1) openLesson(hash);
   }
