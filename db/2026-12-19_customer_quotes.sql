@@ -115,7 +115,7 @@ begin
           and (nullif(p->>'customer_id','') is null or q2.customer_id = (p->>'customer_id')::uuid)
           and (coalesce(p->>'status','') = '' or q2.status = p->>'status')
           and (coalesce(p->>'q','') = '' or q2.customer_name ilike '%' || (p->>'q') || '%' or q2.quote_number ilike '%' || (p->>'q') || '%'
-               or (regexp_replace(p->>'q','\D','','g') <> '' and coalesce(q2.customer_phone,'') like '%' || regexp_replace(p->>'q','\D','','g') || '%'))
+               or (regexp_replace(p->>'q','\D','','g') <> '' and coalesce(q2.customer_phone,'') like '%' || ltrim(regexp_replace(p->>'q','\D','','g'), '0') || '%'))
         order by q2.created_at desc limit 200) s));
   end if;
 
