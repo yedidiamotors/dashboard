@@ -193,7 +193,8 @@
     { label: 'לקוחות ועסקאות',     href: 'customers.html', anyPerm: ['create_customer_deal', 'view_customer_deals'] },
     { label: 'טרייד-אין',          href: 'tradein.html', perm: 'view_trade_in_vehicles' },
     { label: 'משתמשים והרשאות',    href: 'users.html', perm: 'manage_staff_users' },
-    { label: 'לוג משתמשים',        href: 'log.html',   perm: 'view_access_log' }
+    { label: 'לוג משתמשים',        href: 'log.html',   perm: 'view_access_log' },
+    { label: 'מרכז הדרכה 🎓',      href: 'help.html' }
   ];
 
   /* ---- תפריט המבורגר למסכי טלפון ---- */
