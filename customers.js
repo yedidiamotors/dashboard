@@ -376,7 +376,8 @@
           '<div class="l-owner' + (l.assigned_to ? '' : ' none') + '">' + (l.assigned_to ? E(l.assigned_to === leads.me ? 'שלי' : (l.assigned_to_name || '—')) : 'לא משויך') + '</div></div>' +
         '<div class="l-act">' +
           (done ? (l.customer_id ? '<button class="btn-icon lead-open" type="button" data-cid="' + E(l.customer_id) + '">פתח לקוח</button>' : '') :
-            (othersLead ? '' : '<button class="btn-icon lead-convert" type="button">הפוך ללקוח</button>')) +
+            (othersLead ? '' : '<button class="btn-icon lead-convert" type="button">הפוך ללקוח</button>' +
+              (window.YMQuotes ? '<button class="btn-icon lead-quote" type="button">הצעת מחיר</button>' : ''))) +
           (othersLead ? '' : '<select class="small lead-status-sel" aria-label="סטטוס ליד">' + LEAD_STATUSES.map(function (x) {
             return '<option value="' + x[0] + '"' + (x[0] === l.status ? ' selected' : '') + '>' + x[1] + '</option>';
           }).join('') + '</select>') +
@@ -395,6 +396,8 @@
         cForm.full_name.value = lead.full_name || '';
         cForm.phone.value = YM.phoneHe(lead.phone) || lead.phone || '';
       });
+      var lq = row.querySelector('.lead-quote');
+      if (lq) lq.addEventListener('click', function () { YMQuotes.openNew({ lead: lead }); });
       var op = row.querySelector('.lead-open');
       if (op) op.addEventListener('click', function () { openCard(op.getAttribute('data-cid')); });
       var sel = row.querySelector('.lead-status-sel');
@@ -429,8 +432,11 @@
       var which = t.getAttribute('data-tab');
       document.getElementById('panel-customers').hidden = which !== 'customers';
       document.getElementById('panel-leads').hidden = which !== 'leads';
+      var pq = document.getElementById('panel-quotes'); if (pq) pq.hidden = which !== 'quotes';
       document.getElementById('new-customer').hidden = which !== 'customers';
+      var nq = document.getElementById('new-quote'); if (nq) nq.hidden = which !== 'quotes' || VIEW_ONLY;
       if (which === 'leads') loadLeads();
+      if (which === 'quotes' && window.YMQuotes) YMQuotes.loadList();
     });
   });
 
@@ -511,6 +517,7 @@
     }
     h += '<div class="card-tools">' +
       '<button class="btn-primary small" type="button" id="card-new-deal">הזמנה חדשה</button>' +
+      '<button class="btn-ghost small" type="button" id="card-quote">הצעת מחיר</button>' +
       '<button class="btn-ghost small" type="button" id="card-edit">עריכת פרטים</button>' +
       (lc.archived ? '<button class="btn-ghost small" type="button" id="card-unarchive">שחזור מהארכיון</button>'
                    : '<button class="btn-ghost small" type="button" id="card-archive"' + (lc.can_archive ? '' : ' data-blocked="1" title="' + E(lc.archive_message_he || '') + '"') + '>העברה לארכיון</button>') +
@@ -1436,6 +1443,9 @@
     if (newDeal) newDeal.addEventListener('click', function () { openDealForm(res.customer, null); });
     var edit = document.getElementById('card-edit');
     if (edit) edit.addEventListener('click', function () { openCustomerForm(res.customer); });
+    var cq = document.getElementById('card-quote');
+    if (cq && window.YMQuotes) cq.addEventListener('click', function () { hide('card-modal'); YMQuotes.openNew({ customer: res.customer }); });
+    if (window.YMQuotes) YMQuotes.cardQuotes(res.customer, body);
     var cArc = document.getElementById('card-archive');
     if (cArc) cArc.addEventListener('click', async function () {
       if (cArc.getAttribute('data-blocked')) { notice(cArc.getAttribute('title') || 'אי אפשר להעביר לארכיון כרגע.', 'err'); return; }
@@ -1695,6 +1705,7 @@
         loadLeads();
       }
       await load(false);
+      if (window.YMQuotes && YMQuotes.afterCustomer(r.customer.id)) return;
       openCard(r.customer.id);
       return;
     }
@@ -1723,6 +1734,7 @@
           cForm.lead_id.value = '';
           loadLeads();
         }
+        if (window.YMQuotes && YMQuotes.afterCustomer(b.getAttribute('data-open'))) return;
         openCard(b.getAttribute('data-open'));
       });
     });
@@ -2952,6 +2964,26 @@
   });
 
   /* ---------- חלונות ---------- */
+  // גשר למסך הצעות המחיר (quotes.js)
+  window.YMCust = {
+    session: session, can: can, viewOnly: VIEW_ONLY,
+    notice: function (t, k) { notice(t, k); }, openCard: function (id) { return openCard(id); },
+    reload: function () { return load(false); },
+    openCustomerForm: function (prefill) {
+      openCustomerForm(null);
+      if (prefill) {
+        if (prefill.lead_id) cForm.lead_id.value = prefill.lead_id;
+        cForm.full_name.value = prefill.name || '';
+        cForm.phone.value = prefill.phone ? (YM.phoneHe(prefill.phone) || prefill.phone) : '';
+        cForm.invoice_email.value = prefill.email || '';
+      }
+    },
+    editCustomer: async function (id) {
+      var r = await YM.api('/customers/card', { token: session.token, id: id });
+      if (r.ok && r.customer) openCustomerForm(r.customer); else notice(r.message_he || 'הלקוח לא נמצא.', 'err');
+    },
+    show: function (id) { show(id); }, hide: function (id) { hide(id); }
+  };
   function show(id) { document.getElementById(id).hidden = false; }
   function hide(id) { document.getElementById(id).hidden = true; }
   document.querySelectorAll('[data-close]').forEach(function (b) {
