@@ -22,7 +22,7 @@
   var DEAL_DOCS = [
     ['memorandum_of_understanding', 'זיכרון דברים'], ['purchase_agreement', 'הסכם רכישה'],
     ['financing_agreement', 'הסכם מימון'], ['trade_in_agreement', 'הסכם טרייד-אין'],
-    ['signed_order_form', 'טופס הזמנה חתום'], ['vehicle_license_copy', 'צילום רישיון רכב'],
+    ['signed_order_form', 'טופס הזמנה חתום'], ['vehicle_license_copy', 'צילום רישיון רכב'], ['compulsory_insurance', 'ביטוח חובה'],
     ['power_of_attorney', 'ייפוי כוח'], ['other', 'אחר']
   ];
   var CUST_DOCS = [['id_card', 'תעודת זהות'], ['drivers_license', 'רישיון נהיגה'], ['company_registration', 'תעודת התאגדות'],
