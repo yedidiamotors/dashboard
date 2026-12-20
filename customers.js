@@ -617,7 +617,7 @@
     h += sec('dsec-money', 1, 'כספים ותשלומים', termsHtml(d, mine, closed) + cartHtml(d) + paymentsHtml(d));
 
     // 2. רישוי ומסירה — על שם מי נרשם, ומה חסר כדי להוציא רישיון
-    h += sec('dsec-lic', 2, 'רישוי ומסירה', regLineHtml(d, mine, closed) +
+    h += sec('dsec-lic', 2, 'רישוי ומסירה', regLineHtml(d, mine, closed) + deliveryGateHtml(d) +
       (d.deal_status !== 'cancelled'
         ? '<div class="checklist" data-deal="' + E(d.id) + '"><div class="cl-head"><span>מסמכי לקוח · דרישות רישוי ומסירה</span><button class="btn-icon cl-toggle" type="button">הצג checklist</button></div><div class="cl-body" hidden></div></div>'
         : '') +
@@ -653,7 +653,9 @@
     if (mine && !closed) {
       h += '<div class="actions deal-acts"><span class="k">סטטוס העסקה</span>' +
         '<select class="small deal-status-sel" aria-label="שינוי סטטוס">' + DEAL_STATUSES.map(function (s) {
-          return '<option value="' + s[0] + '"' + (s[0] === d.deal_status ? ' selected' : '') + '>' + s[1] + '</option>';
+          var blocked = s[0] === 'completed' && d.delivery_gate && !d.delivery_gate.ok;
+          return '<option value="' + s[0] + '"' + (s[0] === d.deal_status ? ' selected' : '') + (blocked ? ' disabled' : '') + '>' +
+            s[1] + (blocked ? ' (חסר למסירה)' : '') + '</option>';
         }).join('') + '</select>' +
         (!v ? '<button class="btn-icon deal-assign" type="button">שיוך רכב</button>' : '') +
         (v && removalState(d).can_request && !removalState(d).pending
@@ -675,6 +677,16 @@
         ? '<span class="gate">הוצאת רישיון ומספר רישוי — רק אחרי: ' + E((d.license_gate.missing || []).join(' · ')) + '</span>'
         : (d.license_gate && d.license_gate.ok && d.deal_status !== 'completed' ? '<span class="gate ok">אפשר להוציא רישיון</span>' : '')) + '</span>' +
       (mine && !closed ? '<button class="btn-icon reg-edit" type="button">עריכה</button>' : '') + '</div>';
+  }
+
+  /* מה חייב להיות מוכן לפני מסירת הרכב ללקוח. השרת חוסם "הושלמה" עד שהכל מוכן. */
+  function deliveryGateHtml(d) {
+    var g = d.delivery_gate;
+    if (!g || d.deal_status === 'completed' || d.deal_status === 'cancelled') return '';
+    return '<div class="reg-line deliv-gate' + (g.ok ? '' : ' warn') + '"><span class="k">מסירה</span><span class="v">' +
+      (g.ok ? '<span class="gate ok">הכל מוכן — אפשר למסור (סטטוס העסקה ← הושלמה)</span>'
+            : '<b>אי אפשר למסור עדיין</b><span class="miss">חסר: ' + E((g.missing || []).join(' · ')) + '</span>') +
+      '</span></div>';
   }
 
   /* מי העסקה רשומה עליו. השיוך נקבע אוטומטית למי שפתח אותה;
@@ -1483,6 +1495,11 @@
           sel.value = dl.deal_status;
           if (removalState(dl).license_started) { notice('הרישוי של הרכב כבר התחיל — אי אפשר להסיר אותו מהעסקה.', 'err'); return; }
           removalDialog(id, 'cancel'); return;
+        }
+        if (st === 'completed' && dl.delivery_gate && !dl.delivery_gate.ok) {
+          sel.value = dl.deal_status;
+          notice('אי אפשר למסור את הרכב עדיין. חסר: ' + (dl.delivery_gate.missing || []).join(' · ') + '.', 'err');
+          return;
         }
         if ((st === 'cancelled' || st === 'completed') && !await uiConfirm(st === 'cancelled' ? 'לבטל את העסקה? הרכב ישוחרר חזרה למלאי.' : 'לסמן את העסקה כהושלמה? הרכב יסומן כנמסר.')) { openCard(state.cardId); return; }
         sel.disabled = true;
