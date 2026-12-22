@@ -70,6 +70,7 @@
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         data.__status = r.status;
+        checkRole(data);
         return data;
       });
     }).catch(function (err) {
@@ -108,6 +109,25 @@
       return null;
     }
     return s;
+  }
+
+  /* התפקיד וההרשאות נשמרים בכניסה. אם מנהל שינה אותם באמצע הסשן, השרת כבר עובד לפי החדשים
+     והתפריט עדיין לפי הישנים. כשתשובה מהשרת מגלה פער, טוענים מחדש ומרעננים את התפריט. */
+  var refreshed = false, lastNav = null;
+  function checkRole(data) {
+    var s = getSession();
+    if (refreshed || !s || !data) return;
+    var role = s.user && s.user.role;
+    var changed = data.viewer && data.viewer.role && data.viewer.role !== role;
+    if (!changed && data.error !== 'PERMISSION_DENIED') return;
+    refreshed = true;
+    api('/dashboard/summary', { token: s.token }).then(function (d) {
+      var cur = getSession();
+      if (!d || d.ok !== true || !d.user || !cur || cur.token !== s.token) return;
+      cur.user = d.user; cur.permissions = d.permissions || [];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cur)); } catch (e) {}
+      if (lastNav) renderNav(lastNav[0], lastNav[1], cur.permissions);
+    }).catch(function () {});
   }
 
   function clearSession() {
@@ -242,6 +262,7 @@
   function renderNav(containerId, currentHref, permissions) {
     var host = document.getElementById(containerId);
     if (!host) return;
+    lastNav = [containerId, currentHref];
     var perms = permissions || [];
     var s = getSession();
     var role = s && s.user ? s.user.role : '';
