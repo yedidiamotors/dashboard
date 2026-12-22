@@ -214,8 +214,8 @@
     var p = String(v.eta).slice(0, 10).split('-');
     var now = new Date();
     var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-    return 'הגעה משוערת ' + p[2] + '/' + p[1] + '/' + p[0] +
-      (String(v.eta).slice(0, 10) < today ? ' (המועד עבר, ממתין לעדכון)' : '');
+    var late = String(v.eta).slice(0, 10) < today;
+    return late ? 'צפי הגעה ' + p[2] + '/' + p[1] + ' (עבר)' : 'צפי הגעה ' + p[2] + '/' + p[1] + '/' + p[0].slice(2);
   }
 
   function renderRows() {
