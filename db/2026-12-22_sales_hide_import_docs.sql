@@ -4,6 +4,7 @@
 -- ותקציר המייל שהוצג ליד צילום המדבקה (שטר מטען, ספק, אונייה).
 -- מספר רישוי, "רישוי הושלם", טסט ומסמך רישוי שהועלה בפאנל/בוואטסאפ נשארים גלויים.
 
+-- נבדק והורץ ב-Supabase ב-22/12/2026 באישור Yedidia (migration sales_hide_import_docs).
 begin;
 
 create or replace function public.vehicle_doc_visible(p_perms jsonb, p_doc_type text, p_uploaded_via text)
