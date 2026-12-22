@@ -90,7 +90,7 @@
       YM.initials(session.user && session.user.name);
 
     var scopeNote = state.viewer && state.viewer.sales_scope
-      ? 'מוצגים רכבים שנמצאים בארץ בלבד'
+      ? 'רכבים בארץ ובהפלגה'
       : 'כולל רכבים בדרך ובתהליך יבוא';
     document.getElementById('meta-line').textContent =
       state.total + ' רכבים · ' + scopeNote;
@@ -207,6 +207,17 @@
       '<span class="vin-tag ltr">' + tail + '</span></div>';
   }
 
+  /* רכב בהפלגה: במקום ימים במלאי מציגים מועד הגעה משוער (מהמכולה) */
+  function etaText(v) {
+    if (v.status !== 'in_transit') return '';
+    if (!v.eta) return 'מועד הגעה לא ידוע';
+    var p = String(v.eta).slice(0, 10).split('-');
+    var now = new Date();
+    var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    return 'הגעה משוערת ' + p[2] + '/' + p[1] + '/' + p[0] +
+      (String(v.eta).slice(0, 10) < today ? ' (המועד עבר, ממתין לעדכון)' : '');
+  }
+
   function renderRows() {
     var host = document.getElementById('rows');
     if (!state.rows.length) {
@@ -230,19 +241,20 @@
           : cur + ' ' + Number(v.purchase_price).toLocaleString('en-US');
       }
       var meta = [v.model_year, v.color, v.location,
-                  v.days_in_stock + ' ימים', v.status_he].filter(Boolean).join(' · ');
+                  v.status === 'in_transit' ? null : v.days_in_stock + ' ימים', v.status_he].filter(Boolean).join(' · ');
       return '<div class="inv-row" data-ref="' + E(v.vin || v.id) + '">' +
         thumbCell(v) +
         '<div class="names">' +
           '<div class="model">' + E(v.title || '—') + fcFlag(v) + '</div>' +
           '<div class="trim">' + E(v.trim || v.color || '—') + '</div>' +
+          (etaText(v) ? '<div class="trim">' + E(etaText(v)) + '</div>' : '') +
           '<div class="inv-meta">' + E(meta) + '</div>' +
         '</div>' +
         '<div class="cell c-year">' + E(v.model_year || '—') + '</div>' +
         '<div class="cell c-color" title="' + E(v.color || '') + '">' +
           (v.color ? colorDot(colorBase(v.color)) + '<span>' + E(v.color) + '</span>' : '—') + '</div>' +
         '<div class="cell c-loc">' + E(v.location || '—') + '</div>' +
-        '<div class="cell c-days">' + E(v.days_in_stock) + '</div>' +
+        '<div class="cell c-days">' + E(v.status === 'in_transit' ? '—' : v.days_in_stock) + '</div>' +
         '<div class="price' + (hasPrice ? '' : ' none') + '">' + E(priceTxt) + '</div>' +
         '<div class="status-pill c-status">' + E(v.status_he) + '</div>' +
         siteCell(v) +
@@ -724,7 +736,7 @@
         (v.location ? '<span class="tag">' + E(v.location) + '</span>' : '') +
         (v.model_year ? '<span class="tag">' + E(v.model_year) + '</span>' : '') +
         (v.production_date ? '<span class="tag">ייצור ' + E(prodMonth(v.production_date)) + '</span>' : '') +
-        '<span class="tag">' + E(v.days_in_stock) + ' ימים במלאי</span>' +
+        '<span class="tag">' + E(etaText(v) || v.days_in_stock + ' ימים במלאי') + '</span>' +
       '</div>' +
       (res.viewer && res.viewer.can_edit
         ? '<div class="card-tools"><button class="btn-icon primary" type="button" id="v-edit">עריכת פרטי הרכב</button></div>'

@@ -100,4 +100,37 @@ $o$        and (k.source = 'photo' or ((v_can_price or k.doc_type not in ('invoi
                                      and ((v_perms ? 'view_import_documents') or k.doc_type not in ('booking_doc','customs_doc','shipment_photo','invoice'))))$o$,
 $n$        and vehicle_file_check_visible(v_perms, k.source, k.doc_type, k.file_id)$n$);
 
+-- 6. איש מכירות רואה במלאי גם רכבים בהפלגה, עם מועד הגעה משוער (בקשת Yedidia 22/12/2026).
+--    רק "בהפלגה", לא שאר שלבי היבוא. חייב לרוץ אחרי הסתרת המסמכים שלמעלה, ולכן באותה טרנזקציה.
+select pg_temp.patch_fn('vehicle_view',
+$o$  if is_sales and v.status not in ('in_stock_israel','licensing_in_progress','assigned_to_customer') then
+    return jsonb_build_object('ok', false, 'error','NOT_VISIBLE', 'message_he','הרכב אינו במלאי בארץ.');$o$,
+$n$  if is_sales and v.status not in ('in_stock_israel','licensing_in_progress','assigned_to_customer','in_transit') then
+    return jsonb_build_object('ok', false, 'error','NOT_VISIBLE', 'message_he','הרכב אינו במלאי בארץ או בהפלגה.');$n$);
+select pg_temp.patch_fn('vehicle_view',
+$o$    'days_in_stock', v_days,$o$,
+$n$    'days_in_stock', v_days,
+    'eta', case when v.status = 'in_transit' then coalesce(
+              (select c.eta from containers c where c.id = v.container_id),
+              (select c.eta from container_vehicles cv join containers c on c.id = cv.container_id
+                where cv.vehicle_id = v.id and c.eta is not null order by cv.added_at desc limit 1)) end,$n$);
+-- הערות על רכב בהפלגה הן התכתבות מול הספק וחשבוניות
+select pg_temp.patch_fn('vehicle_view',
+$o$    'misc_notes', v.misc_notes, 'handling_notes', v.handling_notes,$o$,
+$n$    'misc_notes', case when not (is_sales and v.status = 'in_transit') then v.misc_notes end,
+    'handling_notes', case when not (is_sales and v.status = 'in_transit') then v.handling_notes end,$n$);
+
+select pg_temp.patch_fn('vehicle_list',
+$o$    then array['in_stock_israel','licensing_in_progress','assigned_to_customer']
+$o$,
+$n$    then array['in_stock_israel','licensing_in_progress','assigned_to_customer','in_transit']
+$n$);
+
+-- בדשבורד: "X נוספים בדרך" סופר לאיש מכירות את הרכבים בהפלגה (היה תמיד 0)
+select pg_temp.patch_fn('dashboard_summary',
+$o$    select count(*) into v_in_transit from vehicle_files where status = any(v_pipeline);
+    if v_is_sales then v_in_transit := 0; end if;$o$,
+$n$    select count(*) into v_in_transit from vehicle_files
+     where status = any(case when v_is_sales then array['in_transit'] else v_pipeline end);$n$);
+
 commit;
