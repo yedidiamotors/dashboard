@@ -763,6 +763,7 @@
       kv('תקן', feat.standard || v.standard_type),
       kv('מפתח ספייר', boolHe(v.has_spare_key)),
       kv('איתורן', boolHe(v.tracking_device_installed)),
+      kv('רישיון זמני', tempLicenseText(v)),
       kv('טסט עד', v.roadworthiness_test_until),
       kv('רישוי הושלם', boolHe(v.licensing_completed)),
       kv('דרגת זיהום', v.co2_emission_class, 'num'),
@@ -832,6 +833,15 @@
     if (value === null || value === undefined || value === '') return null;
     return '<div><span class="k">' + E(label) + '</span>' +
       '<span class="v ' + (cls || '') + '">' + E(value) + '</span></div>';
+  }
+
+  function tempLicenseText(v) {
+    if (v.temp_license_issued === undefined) return null;
+    if (!v.temp_license_issued) return 'לא הופק';
+    if (!v.temp_license_until) return 'הופק · לא הוזן תוקף';
+    var p = String(v.temp_license_until).slice(0, 10).split('-');
+    var end = new Date(+p[0], p[1] - 1, +p[2], 23, 59, 59);
+    return (end < new Date() ? 'פג תוקף ב-' : 'הופק · בתוקף עד ') + p[2] + '/' + p[1] + '/' + p[0];
   }
 
   function boolHe(b) {

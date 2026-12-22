@@ -33,6 +33,8 @@
     ]},
     { title: 'מיקום ורישוי', fields: [
       { k: 'location', label: 'מיקום', type: 'text', list: 'locations' },
+      { k: 'temp_license_issued', label: 'הופק רישיון זמני', type: 'tick', editOnly: true },
+      { k: 'temp_license_until', label: 'רישיון זמני בתוקף עד', type: 'date', editOnly: true },
       { k: 'roadworthiness_test_until', label: 'טסט עד', type: 'date' },
       { k: 'co2_emission_class', label: 'דרגת זיהום (1–15)', type: 'num', ltr: true },
       { k: 'has_spare_key', label: 'מפתח ספייר', type: 'bool3' },
@@ -186,7 +188,7 @@
     GROUPS.forEach(function (g) {
       var ticks = g.fields.every(function (f) { return f.type === 'tick'; });
       h += '<div class="vf-group"><h4>' + E(g.title) + '</h4><div class="' + (ticks ? 'vf-ticks' : 'grid2') + '">' +
-        g.fields.map(function (f) { return fieldHtml(f, v, mode); }).join('') + '</div></div>';
+        g.fields.filter(function (f) { return mode === 'edit' || !f.editOnly; }).map(function (f) { return fieldHtml(f, v, mode); }).join('') + '</div></div>';
     });
     h += '<datalist id="vf-list-makes">' + makes.map(function (m) { return '<option value="' + E(m) + '">'; }).join('') + '</datalist>';
     h += '<datalist id="vf-list-locations">' + LOCATIONS.map(function (m) { return '<option value="' + E(m) + '">'; }).join('') + '</datalist>';
@@ -241,6 +243,11 @@
     document.getElementById('modal').scrollTop = 0;
     var form = document.getElementById('vf-form');
 
+    // תאריך תוקף ממולא = הרישיון הופק; ביטול הסימון מנקה את התאריך
+    var tlIssued = form.elements.temp_license_issued, tlUntil = form.elements.temp_license_until;
+    tlUntil.addEventListener('change', function () { if (tlUntil.value) tlIssued.checked = true; });
+    tlIssued.addEventListener('change', function () { if (!tlIssued.checked) tlUntil.value = ''; });
+
     document.getElementById('vf-cancel').addEventListener('click', function () { ctx.backToCard(); });
 
     form.addEventListener('submit', async function (e) {
@@ -290,6 +297,7 @@
       e.preventDefault();
       var fields = {};
       ALL.forEach(function (f) {
+        if (f.editOnly) return;
         var now = current(form, f);
         if (f.type === 'tick') { if (now) fields[f.k] = true; return; }
         if (now !== null && now !== '') fields[f.k] = payloadValue(f, now);
