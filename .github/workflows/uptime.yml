@@ -1,8 +1,10 @@
-# ניטור זמינות של שרת n8n.
-# כל 10 דקות בודק את https://yedidiamotors.duckdns.org/healthz (3 ניסיונות).
-# אם השרת לא עונה — נפתח Issue "השרת לא עונה" (GitHub שולח מייל לבעלי הריפו).
+# ניטור זמינות של שרת n8n ושל מסד הנתונים ב-Supabase.
+# מתוזמן לכל 10 דקות (GitHub מריץ בפועל בתדירות נמוכה יותר). 3 ניסיונות לכל בדיקה:
+#   1. n8n: /healthz/readiness — כולל המסד הפנימי שלו. (/healthz מחזיר 200 גם כשהמסד נפל.)
+#   2. Supabase: כתובת ה-REST בלי מפתח. פרויקט ער מחזיר 401, פרויקט מושהה לא אמור להחזיר 401.
+# אם אחת הבדיקות נכשלת — נפתח Issue (GitHub שולח מייל לבעלי הריפו).
 # כשהשרת חוזר — ה-Issue נסגר אוטומטית עם הערה.
-name: ניטור שרת n8n
+name: ניטור שרת n8n ומסד הנתונים
 
 on:
   schedule:
@@ -21,30 +23,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      URL: https://yedidiamotors.duckdns.org/healthz
-      TITLE: "🔴 שרת n8n לא עונה"
+      N8N_URL: https://yedidiamotors.duckdns.org/healthz/readiness
+      SUPABASE_URL: https://vpvhmulppwlojdivbbhk.supabase.co/rest/v1/
+      TITLE: "🔴 תקלה בשרת המערכת או במסד הנתונים"
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Check server
         id: ping
         run: |
-          ok=0
-          for i in 1 2 3; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$URL" || true)
-            echo "try $i: $code"
-            if [ "$code" = "200" ]; then ok=1; break; fi
-            sleep 20
-          done
+          # probe <url> <expected codes>: מדפיס את הקוד האחרון, מצליח אם הוא אחד הצפויים
+          probe() {
+            local code i
+            for i in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$1" || true)
+              case " $2 " in *" $code "*) echo "$code"; return 0;; esac
+              if [ "$i" -lt 3 ]; then sleep 20; fi
+            done
+            echo "$code"; return 1
+          }
+          ok=1
+          n8n=$(probe "$N8N_URL" "200") || ok=0
+          supabase=$(probe "$SUPABASE_URL" "200 401") || ok=0
+          echo "n8n: $n8n, supabase: $supabase"
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "n8n=$n8n" >> "$GITHUB_OUTPUT"
+          echo "supabase=$supabase" >> "$GITHUB_OUTPUT"
 
       - name: Open issue when down
         if: steps.ping.outputs.ok == '0'
         run: |
           open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
           if [ -z "$open" ]; then
-            gh issue create --title "$TITLE" --body "$(printf 'הבדיקה האוטומטית לא הצליחה להגיע לשרת n8n.\n\n- כתובת: %s\n- קוד אחרון: %s\n- זמן (UTC): %s\n\nבדיקה ראשונה: קונסולת Oracle Cloud → Compute → Instances → n8n-server.\nתיעוד: מסמך הפרויקט claude/שחזור_שרת_n8n_29_10.md' "$URL" "${{ steps.ping.outputs.code }}" "$(date -u '+%F %T')")"
+            gh issue create --title "$TITLE" --body "$(printf 'הבדיקה האוטומטית נכשלה, וייתכן שהכניסה לפאנל לא עובדת.\n\n- n8n (תקין: 200): %s\n- Supabase (תקין: 401): %s\n- זמן (UTC): %s\n\nאם n8n נכשל: Oracle Cloud → Compute → Instances → n8n-server, ואז לוג הקונטיינר n8n-postgres-1.\nאם Supabase נכשל: לבדוק ב-Supabase Dashboard אם הפרויקט מושהה (Paused) ולשחזר אותו.\nתיעוד: מסמך הפרויקט claude/שחזור_שרת_n8n_29_10.md' "${{ steps.ping.outputs.n8n }}" "${{ steps.ping.outputs.supabase }}" "$(date -u '+%F %T')")"
           else
             echo "issue #$open already open"
           fi
@@ -55,5 +66,5 @@ jobs:
         run: |
           open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
           if [ -n "$open" ]; then
-            gh issue close "$open" --comment "✅ השרת חזר לענות ($(date -u '+%F %T') UTC)."
+            gh issue close "$open" --comment "✅ השרת ומסד הנתונים חזרו לענות ($(date -u '+%F %T') UTC)."
           fi
